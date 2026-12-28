@@ -386,7 +386,7 @@ function usedBy(kind, id) {
 function removeManaged(item) {
   const label = manageKind === 'categories' ? 'הקטגוריה' : 'התחום';
   if (usedBy(manageKind, item.id)) {
-    alert('אי אפשר למחוק את ' + label + ' "' + item.name + '" כי יש משימות שמשויכות אליו.');
+    alert('אי אפשר למחוק את ' + label + ' "' + item.name + '" כי יש משימות שמשויכות ' + (manageKind === 'categories' ? 'אליה' : 'אליו') + '.');
     return;
   }
   if (!confirm('למחוק את ' + label + ' "' + item.name + '"?')) return;
