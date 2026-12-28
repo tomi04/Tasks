@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#FCFCFB">
+<title>משימות מטריצה</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<style>
+body{margin:0 auto;max-width:520px;padding:calc(20px + env(safe-area-inset-top)) 16px 110px;background:#FCFCFB;color:#1F2328;font:16px Arial,sans-serif}
+header,nav,.row,.bar,.btns{display:flex;align-items:center;gap:8px}
+header{justify-content:space-between}h1{font-size:21px}h2{font-size:15px;margin:18px 0 4px}small{color:#5F666E}
+nav{background:#F0F1F3;border-radius:12px;padding:3px}
+button,input,select{font:inherit;color:inherit;min-height:44px}
+button{border:0;background:#F0F1F3;border-radius:10px;padding:0 14px}
+nav button{flex:1;background:none;font-size:14px;padding:0}
+nav button[aria-pressed=true]{background:#fff;font-weight:700;box-shadow:0 1px 3px #0002}
+.row{border-bottom:1px solid #ECEDEF;min-height:52px}
+.row input{width:22px;height:22px;min-height:0;accent-color:#3F5F75}
+.row .t{flex:1;background:none;text-align:start;padding:8px 0;overflow-wrap:anywhere}
+.done .t{text-decoration:line-through;color:#6B727A}
+.tag{font-size:12px;padding:3px 10px;border-radius:99px;background:#F0F1F3;color:#4C535A}
+.urg{background:#FBEAE8;color:#A3342B}
+.bar{position:fixed;bottom:0;inset-inline:0;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#FCFCFBee}
+.primary{background:#3F5F75;color:#fff}
+.btns{flex-wrap:wrap;margin-top:24px}.btns button{font-size:14px}
+dialog{border:0;border-radius:16px;width:min(88vw,420px)}dialog::backdrop{background:#0006}
+label{display:block;margin-bottom:10px}label input:not([type=checkbox]),label select{display:block;width:100%;box-sizing:border-box;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;background:#fff}
+</style>
+</head>
+<body>
+<header><h1>משימות מטריצה</h1><small id="date"></small></header>
+<nav>
+<button data-v="topic">לפי נושאים</button>
+<button data-v="type">לפי סוג פעולה</button>
+<button data-v="both">משולב</button>
+</nav>
+<main id="list"></main>
+<div class="btns">
+<button id="clear">מחיקת משימות שבוצעו</button>
+<button id="export">שמירת גיבוי</button>
+<button id="import">שחזור מגיבוי</button>
+<input id="file" type="file" accept=".json,application/json" hidden>
+</div>
+<div class="bar"><button class="primary" id="add" disabled>משימה חדשה</button></div>
+<dialog id="dlg"><form method="dialog">
+<label>משימה<input id="title" required></label>
+<label>נושא<input id="topic" list="topics" required></label>
+<label>סוג פעולה<input id="type" list="types" required></label>
+<label><input id="urgent" type="checkbox"> דחוף</label>
+<datalist id="topics"></datalist><datalist id="types"></datalist>
+<div class="row" style="border:0"><button class="primary" value="save">שמירה</button><button value="cancel" formnovalidate>ביטול</button><button value="delete" id="del" formnovalidate>מחיקה</button></div>
+</form></dialog>
+<script src="app.js"></script>
+</body>
+</html>
