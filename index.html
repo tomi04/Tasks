@@ -4,54 +4,114 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#FCFCFB">
-<title>משימות מטריצה</title>
+<title>משימות</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <style>
-body{margin:0 auto;max-width:520px;padding:calc(20px + env(safe-area-inset-top)) 16px 110px;background:#FCFCFB;color:#1F2328;font:16px Arial,sans-serif}
-header,nav,.row,.bar,.btns{display:flex;align-items:center;gap:8px}
-header{justify-content:space-between}h1{font-size:21px}h2{font-size:15px;margin:18px 0 4px}small{color:#5F666E}
-nav{background:#F0F1F3;border-radius:12px;padding:3px}
+body{margin:0 auto;max-width:520px;padding:calc(16px + env(safe-area-inset-top)) 16px 32px;background:#FCFCFB;color:#1F2328;font:16px Arial,sans-serif}
+header,.filters,.row,.btns,.chips,.swatches,.actions{display:flex;align-items:center;gap:8px}
+header{justify-content:space-between;gap:12px}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:18px 0 4px}#list h2{display:flex;align-items:center;gap:8px}small,.muted{color:#5F666E}
 button,input,select{font:inherit;color:inherit;min-height:44px}
-button{border:0;background:#F0F1F3;border-radius:10px;padding:0 14px}
-nav button{flex:1;background:none;font-size:14px;padding:0}
-nav button[aria-pressed=true]{background:#fff;font-weight:700;box-shadow:0 1px 3px #0002}
-.row{border-bottom:1px solid #ECEDEF;min-height:52px}
-.row input{width:22px;height:22px;min-height:0;accent-color:#3F5F75}
-.row .t{flex:1;background:none;text-align:start;padding:8px 0;overflow-wrap:anywhere}
-.done .t{text-decoration:line-through;color:#6B727A}
-.tag{font-size:12px;padding:3px 10px;border-radius:99px;background:#F0F1F3;color:#4C535A}
-.urg{background:#FBEAE8;color:#A3342B}
-.bar{position:fixed;bottom:0;inset-inline:0;justify-content:center;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#FCFCFBee}
+button{border:0;background:#F0F1F3;border-radius:10px;padding:0 14px;cursor:pointer}
 .primary{background:#3F5F75;color:#fff}
+#add{width:100%;margin:14px 0 10px;font-weight:700}
+.filters button{flex:1;min-width:0;padding:0 8px;font-size:14px}
+.filters button[aria-pressed=true]{background:#3F5F75;color:#fff}
+.chips{flex-wrap:wrap;margin-top:10px}
+.chip,.tag{font-size:12px;padding:4px 10px;border-radius:99px;background:#F0F1F3;color:#4C535A;display:inline-flex;align-items:center;gap:6px}
+.chip button{min-height:0;padding:0;background:none;font-size:14px;line-height:1}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+.row{border-bottom:1px solid #ECEDEF;min-height:52px;align-items:flex-start;padding:8px 0}
+.row input[type=checkbox]{width:22px;height:22px;min-height:0;margin-top:10px;accent-color:#3F5F75}
+.row .body{flex:1;min-width:0}
+.row .t{width:100%;background:none;text-align:start;padding:6px 0;overflow-wrap:anywhere;min-height:0}
+.done .t{text-decoration:line-through;color:#6B727A}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.urg{background:#FBEAE8;color:#A3342B}
 .btns{flex-wrap:wrap;margin-top:24px}.btns button{font-size:14px}
-dialog{border:0;border-radius:16px;width:min(88vw,420px)}dialog::backdrop{background:#0006}
-label{display:block;margin-bottom:10px}label input:not([type=checkbox]),label select{display:block;width:100%;box-sizing:border-box;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;background:#fff}
+dialog{border:0;border-radius:16px;width:min(92vw,420px);max-height:min(86vh,720px);padding:16px;overflow:auto}
+dialog::backdrop{background:#0006}
+dialog h2{margin:0 0 12px;font-size:18px}
+label{display:block;margin-bottom:10px}
+label input:not([type=checkbox]):not([type=color]),label select{display:block;width:100%;box-sizing:border-box;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;background:#fff}
+.pick{width:100%;text-align:start;background:#fff;border:1px solid #C9CDD2;display:flex;justify-content:space-between;gap:8px}
+.list{display:flex;flex-direction:column;gap:4px;margin:8px 0 12px;max-height:42vh;overflow:auto}
+.option{width:100%;display:flex;align-items:center;gap:10px;text-align:start;background:#F7F7F6}
+.option[aria-pressed=true]{background:#E7EEF2;font-weight:700}
+.option .name{flex:1}
+.swatches{flex-wrap:wrap;margin:8px 0 12px}
+.swatch{width:36px;height:36px;min-height:36px;border-radius:50%;padding:0;border:2px solid transparent}
+.swatch[aria-pressed=true]{border-color:#1F2328}
+.manage-item{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #ECEDEF}
+.manage-item .name{flex:1;overflow-wrap:anywhere}
+.manage-item button{font-size:13px;min-height:36px;padding:0 10px}
+.actions{justify-content:flex-start;flex-wrap:wrap;margin-top:8px}
+.empty{color:#5F666E}
 </style>
 </head>
 <body>
-<header><h1>משימות מטריצה</h1><small id="date"></small></header>
-<nav>
-<button data-v="topic">לפי נושאים</button>
-<button data-v="type">לפי סוג פעולה</button>
-<button data-v="both">משולב</button>
-</nav>
+<header>
+  <h1>משימות</h1>
+  <small id="date"></small>
+</header>
+<button class="primary" id="add" disabled>משימה חדשה</button>
+<div class="filters" role="group" aria-label="סינון">
+  <button type="button" id="filter-category" aria-pressed="false">קטגוריה</button>
+  <button type="button" id="filter-domain" aria-pressed="false">תחום</button>
+  <button type="button" id="filter-tags" aria-pressed="false">תגיות</button>
+</div>
+<div class="chips" id="active-filters" hidden></div>
 <main id="list"></main>
 <div class="btns">
-<button id="clear">מחיקת משימות שבוצעו</button>
-<button id="export">שמירת גיבוי</button>
-<button id="import">שחזור מגיבוי</button>
-<input id="file" type="file" accept=".json,application/json" hidden>
+  <button id="clear">מחיקת משימות שבוצעו</button>
+  <button id="export">שמירת גיבוי</button>
+  <button id="import">שחזור מגיבוי</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
 </div>
-<div class="bar"><button class="primary" id="add" disabled>משימה חדשה</button></div>
-<dialog id="dlg"><form method="dialog">
-<label>משימה<input id="title" required></label>
-<label>נושא<input id="topic" list="topics" required></label>
-<label>סוג פעולה<input id="type" list="types" required></label>
-<label><input id="urgent" type="checkbox"> דחוף</label>
-<datalist id="topics"></datalist><datalist id="types"></datalist>
-<div class="row" style="border:0"><button class="primary" value="save">שמירה</button><button value="cancel" formnovalidate>ביטול</button><button value="delete" id="del" formnovalidate>מחיקה</button></div>
-</form></dialog>
+
+<dialog id="task-dlg">
+  <form method="dialog" id="task-form">
+    <h2 id="task-title">משימה חדשה</h2>
+    <label>משימה<input id="title" required></label>
+    <label>קטגוריה<button type="button" class="pick" id="pick-category"><span id="category-label">בחירת קטגוריה</span><span>‹</span></button></label>
+    <label>תחום<button type="button" class="pick" id="pick-domain"><span id="domain-label">בחירת תחום</span><span>‹</span></button></label>
+    <label>תגיות<button type="button" class="pick" id="pick-tags"><span id="tags-label">בחירת תגיות</span><span>‹</span></button></label>
+    <label><input id="urgent" type="checkbox"> דחוף</label>
+    <div class="actions">
+      <button class="primary" value="save">שמירה</button>
+      <button value="cancel" formnovalidate>ביטול</button>
+      <button value="delete" id="del" formnovalidate>מחיקה</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pick-dlg">
+  <h2 id="pick-title">בחירה</h2>
+  <input id="pick-search" type="search" placeholder="חיפוש תגית" hidden>
+  <div class="list" id="pick-list"></div>
+  <p class="empty" id="pick-empty" hidden></p>
+  <div class="actions">
+    <button type="button" class="primary" id="pick-done">סיום</button>
+    <button type="button" id="pick-clear" hidden>ניקוי</button>
+    <button type="button" id="pick-manage" hidden>ניהול</button>
+    <button type="button" id="pick-create" hidden>הוספת תגית</button>
+  </div>
+</dialog>
+
+<dialog id="manage-dlg">
+  <h2 id="manage-title">ניהול</h2>
+  <div id="manage-list"></div>
+  <form id="manage-form">
+    <label id="manage-name-label">שם חדש<input id="manage-name" required maxlength="40"></label>
+    <div class="swatches" id="manage-colors" role="group" aria-label="צבע"></div>
+    <div class="actions">
+      <button class="primary" type="submit" id="manage-save">הוספה</button>
+      <button type="button" id="manage-cancel-edit" hidden>ביטול עריכה</button>
+      <button type="button" id="manage-close">סגירה</button>
+    </div>
+  </form>
+</dialog>
 <script src="app.js"></script>
 </body>
 </html>
