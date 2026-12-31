@@ -1,12 +1,10 @@
 const $ = id => document.getElementById(id);
 const COLORS = ['#3F5F75', '#2F6F4E', '#8A5A2B', '#7A3E6D', '#A3342B', '#2C6E8A', '#5C6B3A', '#6D4C41'];
-const DEFAULTS = {
-  categories: [['עבודה', '#3F5F75'], ['בית', '#2F6F4E'], ['פרויקטים אישיים', '#7A3E6D']],
-  domains: [['שיחות טלפון', '#2C6E8A'], ['קניות', '#8A5A2B'], ['מעקב', '#5C6B3A']]
-};
+const STATE_VERSION = 3;
 
 let state = emptyState();
 let filters = { categories: [], domains: [], tags: [] };
+let view = 'combined';
 let draft = emptyDraft();
 let editing = null;
 let db = null;
@@ -19,11 +17,11 @@ const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.o
 const store = mode => db.transaction('kv', mode).objectStore('kv');
 
 function emptyState() {
-  return { version: 2, tasks: [], categories: [], domains: [], tags: [] };
+  return { version: STATE_VERSION, tasks: [], categories: [], domains: [], tags: [] };
 }
 
 function emptyDraft() {
-  return { title: '', categoryId: '', domainId: '', tagIds: [], urgent: false };
+  return { title: '', categoryId: '', domainId: '', tagIds: [], urgent: false, date: '', subtasks: [] };
 }
 
 function uid() {
@@ -45,8 +43,20 @@ function named(list) {
   return list.slice().sort((a, b) => a.name.localeCompare(b.name, 'he'));
 }
 
-function seed(kind) {
-  return DEFAULTS[kind].map(([name, color]) => ({ id: uid(), name, color }));
+function today() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return now.getFullYear() + '-' + month + '-' + day;
+}
+
+function isFuture(task) {
+  return !!task.date && task.date > today();
+}
+
+function formatDate(value) {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day));
 }
 
 function ensureNamed(list, name, color) {
@@ -66,6 +76,17 @@ function normalizeItem(item, withColor) {
   return next;
 }
 
+function normalizeSubtasks(list) {
+  return (Array.isArray(list) ? list : []).flatMap(item => {
+    if (!item || typeof item.title !== 'string' || !item.title.trim()) return [];
+    return [{ id: typeof item.id === 'string' && item.id ? item.id : uid(), title: item.title.trim(), done: !!item.done }];
+  });
+}
+
+function normalizeDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+}
+
 function migrateTasks(tasks, categories, domains, tags) {
   return (Array.isArray(tasks) ? tasks : []).flatMap(task => {
     if (!task || typeof task.title !== 'string') return [];
@@ -75,6 +96,7 @@ function migrateTasks(tasks, categories, domains, tags) {
     const tagIds = Array.isArray(task.tagIds)
       ? task.tagIds.filter(id => byId(tags, id))
       : (Array.isArray(task.tags) ? task.tags.map(name => ensureNamed(tags, name)).filter(Boolean).map(tag => tag.id) : []);
+    const subtasks = normalizeSubtasks(task.subtasks);
     return [{
       id: task.id || uid(),
       title: task.title.trim(),
@@ -82,20 +104,20 @@ function migrateTasks(tasks, categories, domains, tags) {
       domainId: domain.id,
       tagIds: [...new Set(tagIds)],
       urgent: !!task.urgent,
-      done: !!task.done
+      done: !!task.done,
+      date: normalizeDate(task.date),
+      subtasks
     }];
   }).filter(task => task.title);
 }
 
-function normalizeState(raw, seedIfEmpty) {
+function normalizeState(raw) {
   const next = emptyState();
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : { tasks: raw };
   next.categories = (Array.isArray(source.categories) ? source.categories : []).map(item => normalizeItem(item, true)).filter(Boolean);
   next.domains = (Array.isArray(source.domains) ? source.domains : []).map(item => normalizeItem(item, true)).filter(Boolean);
   next.tags = (Array.isArray(source.tags) ? source.tags : []).map(item => normalizeItem(item, false)).filter(Boolean);
   next.tasks = migrateTasks(source.tasks, next.categories, next.domains, next.tags);
-  if (seedIfEmpty && !next.categories.length) next.categories = seed('categories');
-  if (seedIfEmpty && !next.domains.length) next.domains = seed('domains');
   return next;
 }
 
@@ -107,25 +129,27 @@ function save() {
   render();
 }
 
+function matchesFilters(task) {
+  if (filters.categories.length && !filters.categories.includes(task.categoryId)) return false;
+  if (filters.domains.length && !filters.domains.includes(task.domainId)) return false;
+  if (filters.tags.length && !filters.tags.every(id => task.tagIds.includes(id))) return false;
+  return true;
+}
+
 function visibleTasks() {
-  return state.tasks.filter(task => {
-    if (filters.categories.length && !filters.categories.includes(task.categoryId)) return false;
-    if (filters.domains.length && !filters.domains.includes(task.domainId)) return false;
-    if (filters.tags.length && !filters.tags.every(id => task.tagIds.includes(id))) return false;
-    return true;
-  });
+  return state.tasks.filter(matchesFilters);
 }
 
 function renderFilters() {
   const buttons = [
-    ['filter-category', filters.categories.length, 'קטגוריה'],
-    ['filter-domain', filters.domains.length, 'תחום'],
-    ['filter-tags', filters.tags.length, 'תגיות']
+    ['view-combined', view === 'combined', 'משולב'],
+    ['view-categories', view === 'categories', filters.categories.length ? 'לפי קטגוריות · ' + filters.categories.length : 'לפי קטגוריות'],
+    ['view-domains', view === 'domains', filters.domains.length ? 'לפי נושאים · ' + filters.domains.length : 'לפי נושאים']
   ];
-  for (const [id, count, label] of buttons) {
+  for (const [id, pressed, label] of buttons) {
     const button = $(id);
-    button.setAttribute('aria-pressed', count ? 'true' : 'false');
-    button.textContent = count ? label + ' · ' + count : label;
+    button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    button.textContent = label;
   }
   const chips = $('active-filters');
   chips.replaceChildren();
@@ -155,31 +179,71 @@ function renderFilters() {
   }
 }
 
+function groupKey(task) {
+  return view === 'domains' ? task.domainId : task.categoryId;
+}
+
+function groupList() {
+  return view === 'domains' ? state.domains : state.categories;
+}
+
+function sortTasks(tasks, scheduled) {
+  return tasks.slice().sort((a, b) => {
+    if (scheduled) return a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'he');
+    return a.done - b.done || b.urgent - a.urgent || a.title.localeCompare(b.title, 'he');
+  });
+}
+
+function renderGroups(list, tasks, scheduled) {
+  for (const item of named(groupList())) {
+    const group = sortTasks(tasks.filter(task => groupKey(task) === item.id), scheduled);
+    if (!group.length) continue;
+    const section = el('section', '', 'group');
+    const heading = el('h2');
+    heading.append(document.createTextNode(item.name + ' '));
+    heading.append(el('small', '(' + group.filter(task => !task.done).length + ')'));
+    section.append(heading);
+    for (const task of group) {
+      section.append(taskRow(task));
+      for (const sub of task.subtasks) section.append(subtaskRow(task, sub));
+    }
+    list.append(section);
+  }
+}
+
 function render() {
   renderFilters();
   const list = $('list');
   list.replaceChildren();
   const tasks = visibleTasks();
+  const active = tasks.filter(task => !isFuture(task));
+  const scheduled = tasks.filter(isFuture);
   if (!state.tasks.length) {
-    list.append(el('p', 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.', 'empty'));
+    const text = state.categories.length && state.domains.length
+      ? 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.'
+      : 'אין עדיין משימות. קודם מוסיפים קטגוריה ותחום מתוך "לפי קטגוריות" ו"לפי נושאים".';
+    list.append(el('p', text, 'empty'));
     return;
   }
   if (!tasks.length) {
     list.append(el('p', 'אין משימות שמתאימות לסינון.', 'empty'));
     return;
   }
-  for (const category of named(state.categories)) {
-    const group = tasks.filter(task => task.categoryId === category.id)
-      .sort((a, b) => a.done - b.done || b.urgent - a.urgent || a.title.localeCompare(b.title, 'he'));
-    if (!group.length) continue;
-    const heading = el('h2');
-    const dot = el('span', '', 'dot');
-    dot.style.background = category.color;
-    heading.append(dot, document.createTextNode(' ' + category.name + ' '));
-    heading.append(el('small', '(' + group.filter(task => !task.done).length + ')'));
-    list.append(heading);
-    for (const task of group) list.append(taskRow(task));
+  if (!active.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
+  else renderGroups(list, active, false);
+  if (scheduled.length) {
+    list.append(el('h2', 'מתוזמנות'));
+    renderGroups(list, scheduled, true);
   }
+}
+
+function pill(name, color, urgent) {
+  const tag = el('span', name, 'pill' + (urgent ? ' urg' : ''));
+  if (color && !urgent) {
+    tag.style.background = 'color-mix(in srgb, ' + color + ' 22%, white)';
+    tag.style.color = color;
+  }
+  return tag;
 }
 
 function taskRow(task) {
@@ -188,30 +252,45 @@ function taskRow(task) {
   box.type = 'checkbox';
   box.checked = task.done;
   box.setAttribute('aria-label', 'בוצע: ' + task.title);
-  box.onchange = () => { task.done = box.checked; save(); };
-  const body = el('div', '', 'body');
+  box.onchange = () => setTaskDone(task, box.checked);
   const title = el('button', task.title, 't');
   title.type = 'button';
   title.onclick = () => openTask(task);
-  const meta = el('div', '', 'meta');
-  const domain = byId(state.domains, task.domainId);
-  if (domain) meta.append(colorTag(domain.name, domain.color));
-  if (task.urgent) meta.append(el('span', 'דחוף', 'tag urg'));
-  for (const id of task.tagIds) {
-    const tag = byId(state.tags, id);
-    if (tag) meta.append(el('span', tag.name, 'tag'));
+  const side = el('div', '', 'side');
+  if (task.urgent) side.append(pill('דחוף', '', true));
+  else {
+    const label = view === 'domains' ? byId(state.categories, task.categoryId) : byId(state.domains, task.domainId);
+    if (label) side.append(pill(label.name, label.color));
   }
-  body.append(title, meta);
-  row.append(box, body);
+  if (task.date) side.append(el('span', formatDate(task.date), 'when-tag'));
+  row.append(box, title, side);
   return row;
 }
 
-function colorTag(name, color) {
-  const tag = el('span', '', 'tag');
-  const dot = el('span', '', 'dot');
-  dot.style.background = color;
-  tag.append(dot, document.createTextNode(name));
-  return tag;
+function subtaskRow(task, sub) {
+  const row = el('div', '', 'row sub' + (sub.done ? ' done' : ''));
+  const box = el('input');
+  box.type = 'checkbox';
+  box.checked = sub.done;
+  box.setAttribute('aria-label', 'בוצע: ' + sub.title);
+  box.onchange = () => setSubtaskDone(task, sub, box.checked);
+  const title = el('button', sub.title, 't');
+  title.type = 'button';
+  title.onclick = () => openTask(task);
+  row.append(box, title);
+  return row;
+}
+
+function setTaskDone(task, done) {
+  task.done = done;
+  for (const sub of task.subtasks) sub.done = done;
+  save();
+}
+
+function setSubtaskDone(task, sub, done) {
+  sub.done = done;
+  task.done = task.subtasks.length > 0 && task.subtasks.every(item => item.done);
+  save();
 }
 
 function fillDraftLabels() {
@@ -223,33 +302,66 @@ function fillDraftLabels() {
   $('tags-label').textContent = names.length ? names.join(', ') : 'בחירת תגיות';
 }
 
+function renderDraftSubtasks() {
+  const list = $('subtasks');
+  list.replaceChildren();
+  if (!draft.subtasks.length) list.append(el('p', 'אין משימות משנה.', 'empty'));
+  for (const sub of draft.subtasks) {
+    const row = el('div', '', 'sub-edit');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = sub.done;
+    box.onchange = () => { sub.done = box.checked; };
+    const remove = el('button', 'מחיקה');
+    remove.type = 'button';
+    remove.onclick = () => {
+      draft.subtasks = draft.subtasks.filter(item => item !== sub);
+      renderDraftSubtasks();
+    };
+    row.append(box, el('span', sub.title, 'name'), remove);
+    list.append(row);
+  }
+}
+
 function openTask(task) {
   editing = task;
   draft = task
-    ? { title: task.title, categoryId: task.categoryId, domainId: task.domainId, tagIds: task.tagIds.slice(), urgent: task.urgent }
+    ? { title: task.title, categoryId: task.categoryId, domainId: task.domainId, tagIds: task.tagIds.slice(), urgent: task.urgent, date: task.date || '', subtasks: task.subtasks.map(sub => ({ ...sub })) }
     : emptyDraft();
   $('task-title').textContent = task ? 'עריכת משימה' : 'משימה חדשה';
   $('title').value = draft.title;
+  $('due').value = draft.date;
   $('urgent').checked = draft.urgent;
+  $('subtask-title').value = '';
   $('del').hidden = !task;
   fillDraftLabels();
+  renderDraftSubtasks();
   $('task-dlg').returnValue = '';
   $('task-dlg').showModal();
   $('title').focus();
+}
+
+function addDraftSubtask() {
+  const title = $('subtask-title').value.trim();
+  if (!title) return;
+  draft.subtasks.push({ id: uid(), title, done: false });
+  $('subtask-title').value = '';
+  renderDraftSubtasks();
+  $('subtask-title').focus();
 }
 
 function openPick(kind, mode) {
   pick = { kind, mode, selected: mode === 'filter' ? filters[kind].slice() : kind === 'tags' ? draft.tagIds.slice() : [] };
   const titles = {
     categories: mode === 'filter' ? 'סינון לפי קטגוריה' : 'בחירת קטגוריה',
-    domains: mode === 'filter' ? 'סינון לפי תחום' : 'בחירת תחום',
+    domains: mode === 'filter' ? 'סינון לפי נושא' : 'בחירת תחום',
     tags: mode === 'filter' ? 'סינון לפי תגיות' : 'בחירת תגיות'
   };
   $('pick-title').textContent = titles[kind];
   $('pick-search').hidden = kind !== 'tags';
   $('pick-search').value = '';
   $('pick-clear').hidden = mode !== 'filter';
-  $('pick-manage').hidden = !(mode === 'filter' && kind !== 'tags');
+  $('pick-manage').hidden = kind === 'tags' || !(mode === 'filter' || !state[kind].length);
   $('pick-create').hidden = true;
   renderPick();
   $('pick-dlg').showModal();
@@ -415,6 +527,7 @@ $('task-form').onsubmit = event => {
   }
   draft.title = $('title').value.trim();
   draft.urgent = $('urgent').checked;
+  draft.date = normalizeDate($('due').value);
   if (!draft.title || !draft.categoryId || !draft.domainId) {
     event.preventDefault();
     alert('צריך למלא משימה, קטגוריה ותחום.');
@@ -432,8 +545,11 @@ $('task-dlg').onclose = () => {
       categoryId: draft.categoryId,
       domainId: draft.domainId,
       tagIds: draft.tagIds.slice(),
-      urgent: draft.urgent
+      urgent: draft.urgent,
+      date: draft.date,
+      subtasks: draft.subtasks.map(sub => ({ id: sub.id, title: sub.title, done: !!sub.done }))
     };
+    if (data.subtasks.length) data.done = data.subtasks.every(sub => sub.done);
     if (editing) Object.assign(editing, data);
     else state.tasks.push({ id: uid(), done: false, ...data });
     save();
@@ -452,7 +568,8 @@ $('pick-clear').onclick = () => {
 };
 $('pick-manage').onclick = () => {
   const kind = pick.kind;
-  pick.returnToFilter = true;
+  pick.returnToFilter = pick.mode === 'filter';
+  pick.returnToAssign = pick.mode === 'assign';
   $('pick-dlg').close();
   openManage(kind);
 };
@@ -470,7 +587,7 @@ $('pick-create').onclick = () => {
 };
 $('pick-dlg').addEventListener('close', () => {
   if (pick && pick.mode === 'assign') fillDraftLabels();
-  if (!(pick && pick.returnToFilter)) pick = null;
+  if (!(pick && (pick.returnToFilter || pick.returnToAssign))) pick = null;
 });
 
 $('manage-form').onsubmit = event => {
@@ -498,20 +615,38 @@ $('manage-dlg').addEventListener('close', () => {
   if (pick && pick.returnToFilter) {
     pick.returnToFilter = false;
     openPick(pick.kind, 'filter');
+  } else if (pick && pick.returnToAssign) {
+    const kind = pick.kind;
+    pick.returnToAssign = false;
+    openPick(kind, 'assign');
+    fillDraftLabels();
   }
 });
 
 $('add').onclick = () => openTask(null);
+$('subtask-add').onclick = addDraftSubtask;
+$('subtask-title').onkeydown = event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    addDraftSubtask();
+  }
+};
 $('pick-category').onclick = () => openPick('categories', 'assign');
 $('pick-domain').onclick = () => openPick('domains', 'assign');
 $('pick-tags').onclick = () => openPick('tags', 'assign');
-$('filter-category').onclick = () => openPick('categories', 'filter');
-$('filter-domain').onclick = () => openPick('domains', 'filter');
-$('filter-tags').onclick = () => openPick('tags', 'filter');
+$('view-combined').onclick = () => { view = 'combined'; render(); };
+$('view-categories').onclick = () => { view = 'categories'; render(); openPick('categories', 'filter'); };
+$('view-domains').onclick = () => { view = 'domains'; render(); openPick('domains', 'filter'); };
+$('more').onclick = () => $('menu-dlg').showModal();
+$('menu-close').onclick = () => $('menu-dlg').close();
+$('filter-tags').onclick = () => { $('menu-dlg').close(); openPick('tags', 'filter'); };
+$('voice').onclick = () => alert('הודעה קולית עדיין לא זמינה.');
+$('whatsapp').onclick = () => alert('ייבוא מוואטסאפ עדיין לא זמין.');
 $('clear').onclick = () => {
   if (db && confirm('למחוק את כל המשימות שבוצעו?')) {
     state.tasks = state.tasks.filter(task => !task.done);
     save();
+    $('menu-dlg').close();
   }
 };
 
@@ -525,7 +660,7 @@ $('import').onclick = () => $('file').click();
 $('file').onchange = async () => {
   try {
     const data = JSON.parse(await $('file').files[0].text());
-    const next = normalizeState(data, true);
+    const next = normalizeState(data);
     const legacy = Array.isArray(data) && data.every(task => task && typeof task.title === 'string');
     const modern = data && typeof data === 'object' && Array.isArray(data.tasks);
     if (!legacy && !modern) throw new Error();
@@ -533,6 +668,7 @@ $('file').onchange = async () => {
       state = next;
       filters = { categories: [], domains: [], tags: [] };
       save();
+      $('menu-dlg').close();
     }
   } catch {
     alert('הקובץ אינו גיבוי תקין.');
@@ -548,10 +684,13 @@ $('date').textContent = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day:
     request.onupgradeneeded = () => request.result.createObjectStore('kv');
     db = await req(request);
     const saved = await req(store('readonly').get('state'));
-    const legacy = saved ? null : await req(store('readonly').get('tasks'));
-    state = normalizeState(saved || legacy || emptyState(), !saved);
-    if (!saved) save();
-    else render();
+    if (!saved || (saved.version || 0) < STATE_VERSION) {
+      state = emptyState();
+      save();
+    } else {
+      state = normalizeState(saved);
+      render();
+    }
     $('add').disabled = false;
   } catch {
     db = null;
