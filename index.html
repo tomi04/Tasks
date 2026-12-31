@@ -25,6 +25,8 @@ button{border:0;background:#E7E4DE;border-radius:999px;padding:0 14px;min-height
 .primary{background:var(--blue);color:#fff}
 .views button{flex:1;min-width:0;min-height:40px;padding:0 8px;font-size:14px;background:#E7E4DE;box-shadow:0 1px 0 #fff8}
 .views button[aria-pressed=true]{background:var(--blue);color:#fff}
+.sortbar{display:flex;justify-content:flex-start;margin-top:8px}
+.sortbar button{min-height:36px;font-size:13px;background:transparent;color:var(--muted);padding:0 4px}
 .chips{flex-wrap:wrap;margin-top:10px}
 .chip,.pill,.tag{font-size:12px;padding:4px 10px;border-radius:99px;background:#E7E4DE;color:#4C535A;display:inline-flex;align-items:center;gap:6px}
 .chip button{min-height:0;padding:0;background:none;font-size:14px;line-height:1}
@@ -52,7 +54,8 @@ dialog{border:0;border-radius:16px;width:min(92vw,420px);max-height:min(86vh,720
 dialog::backdrop{background:#0006}
 dialog h2{margin:0 0 12px;font-size:18px}
 label{display:block;margin:12px 0 10px;line-height:1.4}
-label input:not([type=checkbox]):not([type=color]),label select,#subtask-title{display:block;width:100%;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff}
+label input:not([type=checkbox]):not([type=color]),label select{display:block;width:100%;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff}
+#subtask-title{flex:1;min-width:0;width:auto;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff}
 .pick{width:100%;text-align:start;background:#fff;border:1px solid #C9CDD2;border-radius:10px;display:flex;justify-content:space-between;gap:8px}
 .list{display:flex;flex-direction:column;gap:4px;margin:8px 0 12px;max-height:42vh;overflow:auto}
 .option{width:100%;display:flex;align-items:center;gap:10px;text-align:start;background:#F7F7F6;border-radius:10px}
@@ -89,6 +92,9 @@ label input:not([type=checkbox]):not([type=color]),label select,#subtask-title{d
   <button type="button" id="view-categories" aria-pressed="false">לפי קטגוריות</button>
   <button type="button" id="view-domains" aria-pressed="false">לפי נושאים</button>
 </div>
+<div class="sortbar">
+  <button type="button" id="sort">מיון: דחופות קודם</button>
+</div>
 <div class="chips" id="active-filters" hidden></div>
 <main id="list"></main>
 
@@ -106,6 +112,16 @@ label input:not([type=checkbox]):not([type=color]),label select,#subtask-title{d
     ייבוא מוואטסאפ
   </button>
 </nav>
+
+<dialog id="sort-dlg">
+  <h2>מיון</h2>
+  <div class="menu-list">
+    <button type="button" data-sort="urgent">דחופות קודם</button>
+    <button type="button" data-sort="date">לפי תאריך</button>
+    <button type="button" data-sort="name">לפי שם</button>
+    <button type="button" id="sort-close">סגירה</button>
+  </div>
+</dialog>
 
 <dialog id="menu-dlg">
   <h2>פעולות</h2>
@@ -130,10 +146,12 @@ label input:not([type=checkbox]):not([type=color]),label select,#subtask-title{d
     <label><input id="urgent" type="checkbox"> דחוף</label>
     <h3>משימות משנה</h3>
     <div id="subtasks"></div>
-    <div class="sub-edit">
-      <input id="subtask-title" maxlength="80" placeholder="משימת משנה">
-      <button type="button" id="subtask-add">הוספה</button>
-    </div>
+    <label>משימת משנה חדשה
+      <div class="sub-edit">
+        <input id="subtask-title" maxlength="80" placeholder="משימת משנה חדשה">
+        <button type="button" id="subtask-add">הוספה</button>
+      </div>
+    </label>
     <div class="actions">
       <button class="primary" value="save">שמירה</button>
       <button value="cancel" formnovalidate>ביטול</button>

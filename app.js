@@ -5,6 +5,8 @@ const STATE_VERSION = 3;
 let state = emptyState();
 let filters = { categories: [], domains: [], tags: [] };
 let view = 'combined';
+let sortMode = 'urgent';
+const SORT_LABELS = { urgent: 'דחופות קודם', date: 'לפי תאריך', name: 'לפי שם' };
 let draft = emptyDraft();
 let editing = null;
 let db = null;
@@ -187,32 +189,48 @@ function groupList() {
   return view === 'domains' ? state.domains : state.categories;
 }
 
-function sortTasks(tasks, scheduled) {
+function sortTasks(tasks) {
   return tasks.slice().sort((a, b) => {
-    if (scheduled) return a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'he');
-    return a.done - b.done || b.urgent - a.urgent || a.title.localeCompare(b.title, 'he');
+    const done = a.done - b.done;
+    if (done) return done;
+    if (sortMode === 'name') return a.title.localeCompare(b.title, 'he');
+    if (sortMode === 'date') {
+      if (a.date && b.date) return a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'he');
+      if (a.date) return -1;
+      if (b.date) return 1;
+      return a.title.localeCompare(b.title, 'he');
+    }
+    return b.urgent - a.urgent || a.title.localeCompare(b.title, 'he');
   });
+}
+
+function renderTaskBlock(list, task) {
+  list.append(taskRow(task));
+  for (const sub of task.subtasks) list.append(subtaskRow(task, sub));
+}
+
+function renderFlat(list, tasks) {
+  for (const task of sortTasks(tasks)) renderTaskBlock(list, task);
 }
 
 function renderGroups(list, tasks, scheduled) {
   for (const item of named(groupList())) {
-    const group = sortTasks(tasks.filter(task => groupKey(task) === item.id), scheduled);
+    const group = sortTasks(tasks.filter(task => groupKey(task) === item.id));
     if (!group.length) continue;
     const section = el('section', '', 'group');
     const heading = el('h2');
+    if (view === 'domains') heading.style.color = item.color;
     heading.append(document.createTextNode(item.name + ' '));
     heading.append(el('small', '(' + group.filter(task => !task.done).length + ')'));
     section.append(heading);
-    for (const task of group) {
-      section.append(taskRow(task));
-      for (const sub of task.subtasks) section.append(subtaskRow(task, sub));
-    }
+    for (const task of group) renderTaskBlock(section, task);
     list.append(section);
   }
 }
 
 function render() {
   renderFilters();
+  $('sort').textContent = 'מיון: ' + SORT_LABELS[sortMode];
   const list = $('list');
   list.replaceChildren();
   const tasks = visibleTasks();
@@ -230,10 +248,12 @@ function render() {
     return;
   }
   if (!active.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
-  else renderGroups(list, active, false);
+  else if (view === 'combined') renderFlat(list, active);
+  else renderGroups(list, active);
   if (scheduled.length) {
     list.append(el('h2', 'מתוזמנות'));
-    renderGroups(list, scheduled, true);
+    if (view === 'combined') renderFlat(list, scheduled);
+    else renderGroups(list, scheduled);
   }
 }
 
@@ -257,11 +277,9 @@ function taskRow(task) {
   title.type = 'button';
   title.onclick = () => openTask(task);
   const side = el('div', '', 'side');
+  const domain = byId(state.domains, task.domainId);
+  if (domain) side.append(pill(domain.name, domain.color));
   if (task.urgent) side.append(pill('דחוף', '', true));
-  else {
-    const label = view === 'domains' ? byId(state.categories, task.categoryId) : byId(state.domains, task.domainId);
-    if (label) side.append(pill(label.name, label.color));
-  }
   if (task.date) side.append(el('span', formatDate(task.date), 'when-tag'));
   row.append(box, title, side);
   return row;
@@ -635,6 +653,15 @@ $('pick-category').onclick = () => openPick('categories', 'assign');
 $('pick-domain').onclick = () => openPick('domains', 'assign');
 $('pick-tags').onclick = () => openPick('tags', 'assign');
 $('view-combined').onclick = () => { view = 'combined'; render(); };
+$('sort').onclick = () => $('sort-dlg').showModal();
+$('sort-close').onclick = () => $('sort-dlg').close();
+for (const button of document.querySelectorAll('#sort-dlg [data-sort]')) {
+  button.onclick = () => {
+    sortMode = button.dataset.sort;
+    $('sort-dlg').close();
+    render();
+  };
+}
 $('view-categories').onclick = () => { view = 'categories'; render(); openPick('categories', 'filter'); };
 $('view-domains').onclick = () => { view = 'domains'; render(); openPick('domains', 'filter'); };
 $('more').onclick = () => $('menu-dlg').showModal();
