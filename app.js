@@ -56,6 +56,10 @@ function isFuture(task) {
   return !!task.date && task.date > today();
 }
 
+function isDueScheduled(task) {
+  return !!task.date && task.date <= today() && !task.done;
+}
+
 function formatDate(value) {
   const [year, month, day] = value.split('-').map(Number);
   return new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day));
@@ -234,8 +238,8 @@ function render() {
   const list = $('list');
   list.replaceChildren();
   const tasks = visibleTasks();
-  const active = tasks.filter(task => !isFuture(task));
-  const scheduled = tasks.filter(isFuture);
+  const scheduled = tasks.filter(isDueScheduled);
+  const active = tasks.filter(task => !isFuture(task) && !isDueScheduled(task));
   if (!state.tasks.length) {
     const text = state.categories.length && state.domains.length
       ? 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.'
@@ -247,14 +251,16 @@ function render() {
     list.append(el('p', 'אין משימות שמתאימות לסינון.', 'empty'));
     return;
   }
-  if (!active.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
-  else if (view === 'combined') renderFlat(list, active);
-  else renderGroups(list, active);
   if (scheduled.length) {
-    list.append(el('h2', 'מתוזמנות'));
-    if (view === 'combined') renderFlat(list, scheduled);
-    else renderGroups(list, scheduled);
+    const heading = el('h2');
+    heading.append(document.createTextNode('מתוזמנות '));
+    heading.append(el('small', '(' + scheduled.length + ')'));
+    list.append(heading);
+    renderFlat(list, scheduled);
   }
+  if (!active.length && !scheduled.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
+  else if (active.length && view === 'combined') renderFlat(list, active);
+  else if (active.length) renderGroups(list, active);
 }
 
 function pill(name, color, urgent) {
