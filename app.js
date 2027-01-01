@@ -216,9 +216,9 @@ function renderGroups(list, tasks) {
     ? named(state.tags).map(item => ({ item, tasks: tasks.filter(task => task.tagIds.includes(item.id)) }))
     : named(groupList()).map(item => ({ item, tasks: tasks.filter(task => groupKey(task) === item.id) }));
   const loose = view === 'tags'
-    ? tasks.filter(task => !task.tagIds.some(id => byId(state.tags, id)))
+    ? []
     : tasks.filter(task => !groups.some(group => group.item.id === groupKey(task)));
-  if (loose.length) groups.unshift({ item: { name: view === 'tags' ? 'ללא תגיות' : view === 'domains' ? 'ללא נושא' : 'ללא קטגוריה' }, tasks: loose });
+  if (loose.length) groups.unshift({ item: { name: view === 'domains' ? 'ללא נושא' : 'ללא קטגוריה' }, tasks: loose });
   for (const group of groups) {
     const sorted = sortTasks(group.tasks);
     if (!sorted.length) continue;
@@ -261,7 +261,14 @@ function render() {
     return;
   }
   if (view !== 'open') {
-    renderGroups(list, tasks);
+    const grouped = view === 'tags'
+      ? tasks.filter(task => task.tagIds.some(id => byId(state.tags, id)))
+      : tasks;
+    if (!grouped.length) {
+      list.append(el('p', 'אין משימות מתויגות.', 'empty'));
+      return;
+    }
+    renderGroups(list, grouped);
     return;
   }
   if (urgent.length) renderNamedGroup(list, 'דחופות', urgent);
