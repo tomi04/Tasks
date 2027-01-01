@@ -64,6 +64,7 @@ dialog{border:0;border-radius:16px;width:min(92vw,420px);max-height:min(86vh,720
 dialog::backdrop{background:#0006}
 dialog h2{margin:0 0 12px;font-size:18px}
 label{display:block;margin:12px 0 10px;line-height:1.4}
+label[hidden],#manage-list[hidden],#manage-tags[hidden]{display:none}
 label input:not([type=checkbox]):not([type=color]),label select,label textarea{display:block;width:100%;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff}
 label textarea{min-height:72px;padding:8px 10px;resize:vertical;line-height:1.4}
 .pair{display:flex;gap:8px}
@@ -76,6 +77,10 @@ label textarea{min-height:72px;padding:8px 10px;resize:vertical;line-height:1.4}
 .tag-menu[hidden]{display:none}
 .tag-choice{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:start;background:#F7F7F6;border-radius:10px}
 .tag-plus{font-size:20px;line-height:1;color:var(--blue)}
+.tag-cluster{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 12px}
+.tag-box{display:inline-flex;align-items:center;gap:4px;border:1px solid #C9CDD2;border-radius:8px;padding:4px 8px;background:#fff;font-size:16px}
+.tag-box button{min-height:0;min-width:0;padding:0 2px;background:transparent;font-size:14px;line-height:1;color:var(--muted)}
+#manage-tags .tags-field input{margin-top:0}
 #subtask-title{flex:1;min-width:0;width:auto;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff}
 .pick{width:100%;text-align:start;background:#fff;border:1px solid #C9CDD2;border-radius:10px;display:flex;justify-content:space-between;gap:8px}
 .list{display:flex;flex-direction:column;gap:4px;margin:8px 0 12px;max-height:42vh;overflow:auto}
@@ -212,6 +217,13 @@ label textarea{min-height:72px;padding:8px 10px;resize:vertical;line-height:1.4}
 <dialog id="manage-dlg">
   <h2 id="manage-title">ניהול</h2>
   <div id="manage-list"></div>
+  <div id="manage-tags" hidden>
+    <div class="tags-field">
+      <input id="manage-tag-search" type="search" placeholder="חיפוש או הוספת תגית" autocomplete="off">
+      <div class="tag-menu" id="manage-tag-menu" hidden></div>
+    </div>
+    <div class="tag-cluster" id="manage-tag-cluster"></div>
+  </div>
   <form id="manage-form">
     <label id="manage-name-label">שם חדש<input id="manage-name" required maxlength="40"></label>
     <div class="swatches" id="manage-colors" role="group" aria-label="צבע"></div>

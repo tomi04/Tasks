@@ -585,12 +585,65 @@ function openManage(kind) {
   $('manage-name').value = '';
   $('manage-save').textContent = 'הוספה';
   $('manage-cancel-edit').hidden = true;
+  $('manage-tag-search').value = '';
   renderManage();
   $('manage-dlg').showModal();
-  $('manage-name').focus();
+  if (kind === 'tags') $('manage-tag-search').focus();
+  else $('manage-name').focus();
+}
+
+function renderManagedTags() {
+  const query = $('manage-tag-search').value.trim();
+  const menu = $('manage-tag-menu');
+  const cluster = $('manage-tag-cluster');
+  menu.replaceChildren();
+  cluster.replaceChildren();
+  const tags = named(state.tags).filter(tag => !query || tag.name.includes(query));
+  if (!state.tags.length) cluster.append(el('p', 'עדיין אין תגיות.', 'empty'));
+  else if (!tags.length) cluster.append(el('p', 'לא נמצאה תגית כזו.', 'empty'));
+  for (const tag of tags) {
+    const box = el('span', '', 'tag-box');
+    const remove = el('button', '×');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', 'מחיקת התגית ' + tag.name);
+    remove.onclick = () => removeManaged(tag);
+    box.append(el('span', tag.name), remove);
+    cluster.append(box);
+  }
+  const exact = query && state.tags.some(tag => tag.name === query);
+  if (query && !exact) {
+    menu.hidden = false;
+    const create = el('button', '', 'tag-choice');
+    create.type = 'button';
+    create.append(el('span', query), el('span', '+', 'tag-plus'));
+    create.setAttribute('aria-label', 'הוספת התגית ' + query);
+    create.onclick = () => addManagedTag(query);
+    menu.append(create);
+  } else {
+    menu.hidden = true;
+  }
+}
+
+function addManagedTag(name) {
+  const tag = ensureTag(name);
+  if (!tag) return;
+  $('manage-tag-search').value = '';
+  save();
+  renderManage();
+  $('manage-tag-search').focus();
 }
 
 function renderManage() {
+  const tagsMode = manageKind === 'tags';
+  $('manage-list').hidden = tagsMode;
+  $('manage-tags').hidden = !tagsMode;
+  $('manage-name-label').hidden = tagsMode;
+  $('manage-save').hidden = tagsMode;
+  $('manage-colors').hidden = tagsMode;
+  if (tagsMode) {
+    renderManagedTags();
+    return;
+  }
   const list = $('manage-list');
   list.replaceChildren();
   const items = named(state[manageKind]);
@@ -765,6 +818,18 @@ $('manage-form').onsubmit = event => {
 };
 $('manage-cancel-edit').onclick = cancelEdit;
 $('manage-close').onclick = () => $('manage-dlg').close();
+$('manage-tag-search').oninput = () => { if (manageKind === 'tags') renderManagedTags(); };
+$('manage-tag-search').onkeydown = event => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  const query = $('manage-tag-search').value.trim();
+  if (!query) return;
+  if (state.tags.some(tag => tag.name === query)) {
+    renderManagedTags();
+    return;
+  }
+  addManagedTag(query);
+};
 $('manage-dlg').addEventListener('close', () => {
   render();
   if (pick && pick.returnToFilter) {
