@@ -255,7 +255,7 @@ function render() {
   else if (active.length) renderGroups(list, active);
   if (upcoming.length) {
     const heading = el('h2');
-    heading.append(document.createTextNode('בהמשך '));
+    heading.append(document.createTextNode('מתוזמנות '));
     heading.append(el('small', '(' + upcoming.length + ')'));
     list.append(heading);
     renderFlat(list, upcoming);
