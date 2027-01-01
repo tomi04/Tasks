@@ -64,7 +64,14 @@ dialog{border:0;border-radius:16px;width:min(92vw,420px);max-height:min(86vh,720
 dialog::backdrop{background:#0006}
 dialog h2{margin:0 0 12px;font-size:18px}
 label{display:block;margin:12px 0 10px;line-height:1.4}
-label input:not([type=checkbox]):not([type=color]),label select{display:block;width:100%;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff}
+label input:not([type=checkbox]):not([type=color]),label select,label textarea{display:block;width:100%;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff}
+label textarea{min-height:72px;padding:8px 10px;resize:vertical;line-height:1.4}
+.pair{display:flex;gap:8px}
+.pair label{flex:1;min-width:0}
+.tag-menu{display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:180px;overflow:auto}
+.tag-menu[hidden]{display:none}
+.tag-menu label{display:flex;align-items:center;gap:8px;margin:0;padding:8px 10px;background:#F7F7F6;border-radius:10px}
+.tag-menu input{width:18px;height:18px;min-height:0}
 #subtask-title{flex:1;min-width:0;width:auto;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff}
 .pick{width:100%;text-align:start;background:#fff;border:1px solid #C9CDD2;border-radius:10px;display:flex;justify-content:space-between;gap:8px}
 .list{display:flex;flex-direction:column;gap:4px;margin:8px 0 12px;max-height:42vh;overflow:auto}
@@ -156,10 +163,15 @@ label input:not([type=checkbox]):not([type=color]),label select{display:block;wi
 <dialog id="task-dlg">
   <form method="dialog" id="task-form">
     <h2 id="task-title">משימה חדשה</h2>
-    <label>משימה<input id="title" required></label>
-    <label>קטגוריה<button type="button" class="pick" id="pick-category"><span id="category-label">ללא קטגוריה</span><span>‹</span></button></label>
-    <label>נושא<button type="button" class="pick" id="pick-domain"><span id="domain-label">ללא נושא</span><span>‹</span></button></label>
-    <label>תגיות<button type="button" class="pick" id="pick-tags"><span id="tags-label">ללא תגיות</span><span>‹</span></button></label>
+    <label>משימה<textarea id="title" rows="2" required></textarea></label>
+    <div class="pair">
+      <label>קטגוריה<select id="category"></select></label>
+      <label>נושא<select id="domain"></select></label>
+    </div>
+    <label>תגיות
+      <button type="button" class="pick" id="tags-toggle" aria-expanded="false"><span id="tags-label">ללא תגיות</span><span>▾</span></button>
+      <div class="tag-menu" id="tags-menu" hidden></div>
+    </label>
     <label>תאריך<input id="due" type="date"></label>
     <label><input id="urgent" type="checkbox"> דחוף</label>
     <h3>משימות משנה</h3>

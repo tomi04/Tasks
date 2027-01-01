@@ -340,13 +340,52 @@ function setSubtaskDone(task, sub, done) {
   save();
 }
 
+function fillSelect(select, items, emptyLabel, selectedId) {
+  select.replaceChildren();
+  const empty = el('option', emptyLabel);
+  empty.value = '';
+  select.append(empty);
+  for (const item of named(items)) {
+    const option = el('option', item.name);
+    option.value = item.id;
+    select.append(option);
+  }
+  select.value = byId(items, selectedId) ? selectedId : '';
+}
+
 function fillDraftLabels() {
-  const category = byId(state.categories, draft.categoryId);
-  const domain = byId(state.domains, draft.domainId);
-  $('category-label').textContent = category ? category.name : 'ללא קטגוריה';
-  $('domain-label').textContent = domain ? domain.name : 'ללא נושא';
+  fillSelect($('category'), state.categories, 'ללא קטגוריה', draft.categoryId);
+  fillSelect($('domain'), state.domains, 'ללא נושא', draft.domainId);
   const names = draft.tagIds.map(id => byId(state.tags, id)).filter(Boolean).map(tag => tag.name);
   $('tags-label').textContent = names.length ? names.join(', ') : 'ללא תגיות';
+  renderTagMenu();
+}
+
+function renderTagMenu() {
+  const menu = $('tags-menu');
+  menu.replaceChildren();
+  if (!state.tags.length) {
+    menu.append(el('p', 'אין עדיין תגיות.', 'empty'));
+    return;
+  }
+  for (const tag of named(state.tags)) {
+    const row = el('label');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = draft.tagIds.includes(tag.id);
+    box.onchange = () => {
+      draft.tagIds = box.checked ? draft.tagIds.concat(tag.id) : draft.tagIds.filter(id => id !== tag.id);
+      const names = draft.tagIds.map(id => byId(state.tags, id)).filter(Boolean).map(item => item.name);
+      $('tags-label').textContent = names.length ? names.join(', ') : 'ללא תגיות';
+    };
+    row.append(box, el('span', tag.name));
+    menu.append(row);
+  }
+}
+
+function closeTagMenu() {
+  $('tags-menu').hidden = true;
+  $('tags-toggle').setAttribute('aria-expanded', 'false');
 }
 
 function renderDraftSubtasks() {
@@ -381,6 +420,7 @@ function openTask(task) {
   $('urgent').checked = draft.urgent;
   $('subtask-title').value = '';
   $('del').hidden = !task;
+  closeTagMenu();
   fillDraftLabels();
   renderDraftSubtasks();
   $('task-dlg').returnValue = '';
@@ -590,6 +630,8 @@ $('task-form').onsubmit = event => {
     return;
   }
   draft.title = $('title').value.trim();
+  draft.categoryId = $('category').value;
+  draft.domainId = $('domain').value;
   draft.urgent = $('urgent').checked;
   draft.date = normalizeDate($('due').value);
   if (!draft.title) {
@@ -720,9 +762,11 @@ $('subtask-title').onkeydown = event => {
     addDraftSubtask();
   }
 };
-$('pick-category').onclick = () => openPick('categories', 'assign');
-$('pick-domain').onclick = () => openPick('domains', 'assign');
-$('pick-tags').onclick = () => openPick('tags', 'assign');
+$('tags-toggle').onclick = () => {
+  const open = $('tags-menu').hidden;
+  $('tags-menu').hidden = !open;
+  $('tags-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+};
 $('view-open').onclick = () => { view = 'open'; render(); };
 $('sort').onclick = () => $('sort-dlg').showModal();
 $('sort-close').onclick = () => $('sort-dlg').close();
