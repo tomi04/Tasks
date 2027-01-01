@@ -1,5 +1,6 @@
 const $ = id => document.getElementById(id);
-const COLORS = ['#3F5F75', '#2F6F4E', '#8A5A2B', '#7A3E6D', '#A3342B', '#2C6E8A', '#5C6B3A', '#6D4C41'];
+const COLORS = ['#3F5F75', '#2F6F4E', '#8A5A2B', '#7A3E6D', '#A3342B', '#2C6E8A', '#5C6B3A', '#6D4C41', '#E36A12'];
+const COLOR_NAMES = { '#E36A12': 'כתום' };
 const STATE_VERSION = 3;
 
 let state = emptyState();
@@ -510,7 +511,7 @@ function renderManage() {
     const swatch = el('button', '', 'swatch');
     swatch.type = 'button';
     swatch.style.background = color;
-    swatch.setAttribute('aria-label', 'צבע ' + color);
+    swatch.setAttribute('aria-label', 'צבע ' + (COLOR_NAMES[color] || color));
     swatch.setAttribute('aria-pressed', color === manageColor ? 'true' : 'false');
     swatch.onclick = () => { manageColor = color; renderManage(); };
     colors.append(swatch);
