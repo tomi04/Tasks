@@ -1,11 +1,13 @@
 {
-  "name": "משימות מטריצה",
+  "id": "./",
+  "name": "משימות",
   "short_name": "משימות",
   "lang": "he",
   "dir": "rtl",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#F3F1EC",
   "theme_color": "#F3F1EC",
   "icons": [

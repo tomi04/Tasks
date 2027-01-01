@@ -4,9 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#F3F1EC">
-<title>משימות מטריצה</title>
+<title>משימות</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="משימות">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
 :root{--bg:#F3F1EC;--ink:#1C1C1C;--muted:#6E6A64;--line:#E4E0D8;--blue:#5E7C8A;--card:#fff}
 *{box-sizing:border-box}
@@ -80,7 +85,7 @@ label input:not([type=checkbox]):not([type=color]),label select{display:block;wi
 </head>
 <body>
 <header>
-  <h1>משימות מטריצה</h1>
+  <h1>משימות</h1>
   <div class="when">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
     <small id="date"></small>
@@ -126,6 +131,7 @@ label input:not([type=checkbox]):not([type=color]),label select{display:block;wi
 <dialog id="menu-dlg">
   <h2>פעולות</h2>
   <div class="menu-list">
+    <button type="button" id="install" hidden>התקנת האפליקציה</button>
     <button type="button" id="filter-tags">סינון לפי תגיות</button>
     <button type="button" id="clear">מחיקת משימות שבוצעו</button>
     <button type="button" id="export">שמירת גיבוי</button>

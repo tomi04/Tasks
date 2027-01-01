@@ -732,4 +732,35 @@ $('date').textContent = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day:
   navigator.storage?.persist?.();
 })();
 
+let installPrompt = null;
+const installButton = $('install');
+const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+
+function refreshInstallButton() {
+  installButton.hidden = standalone || !(installPrompt || ios);
+}
+
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+  refreshInstallButton();
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  refreshInstallButton();
+});
+installButton.onclick = async () => {
+  $('menu-dlg').close();
+  if (installPrompt) {
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    installPrompt = null;
+    refreshInstallButton();
+    return;
+  }
+  if (ios) alert('להתקנה באייפון: לחץ על שיתוף, ואז על הוספה למסך הבית.');
+};
+refreshInstallButton();
+
 navigator.serviceWorker?.register('sw.js');
