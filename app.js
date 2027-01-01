@@ -94,12 +94,18 @@ function normalizeDate(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
 }
 
+function optionalId(items, id, name) {
+  const existing = byId(items, id);
+  if (existing) return existing.id;
+  const created = ensureNamed(items, name, COLORS[items.length % COLORS.length]);
+  return created ? created.id : '';
+}
+
 function migrateTasks(tasks, categories, domains, tags) {
   return (Array.isArray(tasks) ? tasks : []).flatMap(task => {
     if (!task || typeof task.title !== 'string') return [];
-    const category = byId(categories, task.categoryId) || ensureNamed(categories, task.topic || task.category, COLORS[categories.length % COLORS.length]);
-    const domain = byId(domains, task.domainId) || ensureNamed(domains, task.type || task.domain, COLORS[domains.length % COLORS.length]);
-    if (!category || !domain) return [];
+    const categoryId = optionalId(categories, task.categoryId, task.topic || task.category);
+    const domainId = optionalId(domains, task.domainId, task.type || task.domain);
     const tagIds = Array.isArray(task.tagIds)
       ? task.tagIds.filter(id => byId(tags, id))
       : (Array.isArray(task.tags) ? task.tags.map(name => ensureNamed(tags, name)).filter(Boolean).map(tag => tag.id) : []);
@@ -107,8 +113,8 @@ function migrateTasks(tasks, categories, domains, tags) {
     return [{
       id: task.id || uid(),
       title: task.title.trim(),
-      categoryId: category.id,
-      domainId: domain.id,
+      categoryId,
+      domainId,
       tagIds: [...new Set(tagIds)],
       urgent: !!task.urgent,
       done: !!task.done,
@@ -220,16 +226,20 @@ function renderFlat(list, tasks) {
 }
 
 function renderGroups(list, tasks, scheduled) {
-  for (const item of named(groupList())) {
-    const group = sortTasks(tasks.filter(task => groupKey(task) === item.id));
-    if (!group.length) continue;
+  const groups = named(groupList()).map(item => ({ item, tasks: tasks.filter(task => groupKey(task) === item.id) }));
+  const known = new Set(groups.map(group => group.item.id));
+  const loose = tasks.filter(task => !known.has(groupKey(task)));
+  if (loose.length) groups.push({ item: { name: view === 'domains' ? 'ללא נושא' : 'ללא קטגוריה' }, tasks: loose });
+  for (const group of groups) {
+    const sorted = sortTasks(group.tasks);
+    if (!sorted.length) continue;
     const section = el('section', '', 'group');
     const heading = el('h2');
-    if (view === 'domains') heading.style.color = item.color;
-    heading.append(document.createTextNode(item.name + ' '));
-    heading.append(el('small', '(' + group.filter(task => !task.done).length + ')'));
+    if (view === 'domains' && group.item.color) heading.style.color = group.item.color;
+    heading.append(document.createTextNode(group.item.name + ' '));
+    heading.append(el('small', '(' + sorted.filter(task => !task.done).length + ')'));
     section.append(heading);
-    for (const task of group) renderTaskBlock(section, task);
+    for (const task of sorted) renderTaskBlock(section, task);
     list.append(section);
   }
 }
@@ -243,9 +253,7 @@ function render() {
   const scheduled = tasks.filter(isDueScheduled);
   const active = tasks.filter(task => !isFuture(task) && !isDueScheduled(task));
   if (!state.tasks.length) {
-    const text = state.categories.length && state.domains.length
-      ? 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.'
-      : 'אין עדיין משימות. קודם מוסיפים קטגוריה ונושא מתפריט ההגדרות.';
+    const text = 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.';
     list.append(el('p', text, 'empty'));
     return;
   }
@@ -322,10 +330,10 @@ function setSubtaskDone(task, sub, done) {
 function fillDraftLabels() {
   const category = byId(state.categories, draft.categoryId);
   const domain = byId(state.domains, draft.domainId);
-  $('category-label').textContent = category ? category.name : 'בחירת קטגוריה';
-  $('domain-label').textContent = domain ? domain.name : 'בחירת תחום';
+  $('category-label').textContent = category ? category.name : 'ללא קטגוריה';
+  $('domain-label').textContent = domain ? domain.name : 'ללא נושא';
   const names = draft.tagIds.map(id => byId(state.tags, id)).filter(Boolean).map(tag => tag.name);
-  $('tags-label').textContent = names.length ? names.join(', ') : 'בחירת תגיות';
+  $('tags-label').textContent = names.length ? names.join(', ') : 'ללא תגיות';
 }
 
 function renderDraftSubtasks() {
@@ -409,11 +417,21 @@ function renderPick() {
   const exact = pick.kind === 'tags' && query && state.tags.some(tag => tag.name === query);
   $('pick-create').hidden = !(pick.kind === 'tags' && query && !exact);
   $('pick-create').textContent = 'הוספת התגית "' + query + '"';
-  $('pick-empty').hidden = items.length > 0;
+  $('pick-empty').hidden = items.length > 0 || (pick.mode === 'assign' && pick.kind !== 'tags');
   $('pick-empty').textContent = pick.kind === 'tags'
     ? (state.tags.length ? 'לא נמצאו תגיות לחיפוש הזה.' : 'אין עדיין תגיות. אפשר להוסיף תגית חדשה.')
     : 'אין פריטים. אפשר להוסיף אותם בניהול.';
   const multi = pick.kind === 'tags' || pick.mode === 'filter';
+  if (pick.mode === 'assign' && pick.kind !== 'tags') {
+    const none = el('button', '', 'option');
+    none.type = 'button';
+    const selected = !(pick.kind === 'categories' ? draft.categoryId : draft.domainId);
+    none.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    none.append(el('span', pick.kind === 'categories' ? 'ללא קטגוריה' : 'ללא נושא', 'name'));
+    if (selected) none.append(el('span', '✓'));
+    none.onclick = () => choosePick('');
+    list.append(none);
+  }
   for (const item of items) {
     const selected = multi
       ? pick.selected.includes(item.id)
@@ -561,9 +579,9 @@ $('task-form').onsubmit = event => {
   draft.title = $('title').value.trim();
   draft.urgent = $('urgent').checked;
   draft.date = normalizeDate($('due').value);
-  if (!draft.title || !draft.categoryId || !draft.domainId) {
+  if (!draft.title) {
     event.preventDefault();
-    alert('צריך למלא משימה, קטגוריה ותחום.');
+    alert('צריך למלא משימה.');
   }
 };
 
