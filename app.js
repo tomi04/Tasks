@@ -270,8 +270,15 @@ function pill(name, color, urgent) {
   return tag;
 }
 
+function tintRow(row, task) {
+  const category = byId(state.categories, task.categoryId);
+  if (!category || !category.color) return;
+  row.style.background = 'color-mix(in srgb, ' + category.color + ' 14%, white)';
+}
+
 function taskRow(task) {
   const row = el('div', '', 'row' + (task.done ? ' done' : ''));
+  tintRow(row, task);
   const box = el('input');
   box.type = 'checkbox';
   box.checked = task.done;
@@ -291,6 +298,7 @@ function taskRow(task) {
 
 function subtaskRow(task, sub) {
   const row = el('div', '', 'row sub' + (sub.done ? ' done' : ''));
+  tintRow(row, task);
   const box = el('input');
   box.type = 'checkbox';
   box.checked = sub.done;
