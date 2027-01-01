@@ -272,7 +272,7 @@ function render() {
     return;
   }
   if (urgent.length) renderNamedGroup(list, 'דחופות', urgent);
-  if (scheduled.length) renderNamedGroup(list, 'מתוזמנות', scheduled);
+  if (scheduled.length) renderNamedGroup(list, 'משימות להיום', scheduled);
   if (!active.length && !urgent.length && !scheduled.length && !upcoming.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
   else if (active.length) renderGroups(list, active);
   if (upcoming.length) renderNamedGroup(list, 'מתוזמנות', upcoming);
