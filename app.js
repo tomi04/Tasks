@@ -5,7 +5,7 @@ const STATE_VERSION = 3;
 
 let state = emptyState();
 let filters = { categories: [], domains: [], tags: [] };
-let view = 'combined';
+let view = 'open';
 let sortMode = 'newest';
 const SORT_LABELS = { newest: 'החדשה ביותר', urgent: 'דחופות קודם', date: 'לפי תאריך', name: 'לפי שם' };
 let draft = emptyDraft();
@@ -156,7 +156,6 @@ function visibleTasks() {
 
 function renderFilters() {
   const buttons = [
-    ['view-combined', view === 'combined', 'משולב'],
     ['view-open', view === 'open', 'כל המשימות'],
     ['view-categories', view === 'categories', 'קטגוריות'],
     ['view-domains', view === 'domains', 'נושאים'],
@@ -252,7 +251,6 @@ function render() {
     renderFlat(list, scheduled);
   }
   if (!active.length && !scheduled.length && !upcoming.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
-  else if (active.length && (view === 'combined' || view === 'open')) renderFlat(list, active);
   else if (active.length) renderGroups(list, active);
   if (upcoming.length) {
     const heading = el('h2');
@@ -700,7 +698,6 @@ $('subtask-title').onkeydown = event => {
 $('pick-category').onclick = () => openPick('categories', 'assign');
 $('pick-domain').onclick = () => openPick('domains', 'assign');
 $('pick-tags').onclick = () => openPick('tags', 'assign');
-$('view-combined').onclick = () => { view = 'combined'; render(); };
 $('view-open').onclick = () => { view = 'open'; render(); };
 $('sort').onclick = () => $('sort-dlg').showModal();
 $('sort-close').onclick = () => $('sort-dlg').close();

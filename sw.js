@@ -1,4 +1,4 @@
-const CACHE = 'tasks-v16';
+const CACHE = 'tasks-v17';
 const FILES = ['./', 'index.html', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', event => {
