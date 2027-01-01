@@ -356,36 +356,79 @@ function fillSelect(select, items, emptyLabel, selectedId) {
 function fillDraftLabels() {
   fillSelect($('category'), state.categories, 'ללא קטגוריה', draft.categoryId);
   fillSelect($('domain'), state.domains, 'ללא נושא', draft.domainId);
-  const names = draft.tagIds.map(id => byId(state.tags, id)).filter(Boolean).map(tag => tag.name);
-  $('tags-label').textContent = names.length ? names.join(', ') : 'ללא תגיות';
+  renderChosenTags();
   renderTagMenu();
+}
+
+function renderChosenTags() {
+  const chosen = $('tags-chosen');
+  chosen.replaceChildren();
+  for (const tag of draft.tagIds.map(id => byId(state.tags, id)).filter(Boolean)) {
+    const chip = el('button', tag.name + ' ×');
+    chip.type = 'button';
+    chip.setAttribute('aria-label', 'הסרת התגית ' + tag.name);
+    chip.onclick = () => {
+      draft.tagIds = draft.tagIds.filter(id => id !== tag.id);
+      fillDraftLabels();
+      $('tag-search').focus();
+    };
+    chosen.append(chip);
+  }
+}
+
+function ensureTag(name) {
+  const clean = String(name || '').trim();
+  if (!clean) return null;
+  const found = state.tags.find(tag => tag.name === clean);
+  if (found) return found;
+  const tag = { id: uid(), name: clean };
+  state.tags.push(tag);
+  return tag;
+}
+
+function addDraftTag(tag) {
+  if (tag && !draft.tagIds.includes(tag.id)) draft.tagIds.push(tag.id);
+  $('tag-search').value = '';
+  fillDraftLabels();
+  $('tag-search').focus();
 }
 
 function renderTagMenu() {
   const menu = $('tags-menu');
+  const query = $('tag-search').value.trim();
   menu.replaceChildren();
-  if (!state.tags.length) {
-    menu.append(el('p', 'אין עדיין תגיות.', 'empty'));
+  if (!query) {
+    menu.hidden = true;
     return;
   }
-  for (const tag of named(state.tags)) {
-    const row = el('label');
-    const box = el('input');
-    box.type = 'checkbox';
-    box.checked = draft.tagIds.includes(tag.id);
-    box.onchange = () => {
-      draft.tagIds = box.checked ? draft.tagIds.concat(tag.id) : draft.tagIds.filter(id => id !== tag.id);
-      const names = draft.tagIds.map(id => byId(state.tags, id)).filter(Boolean).map(item => item.name);
-      $('tags-label').textContent = names.length ? names.join(', ') : 'ללא תגיות';
+  menu.hidden = false;
+  const matches = named(state.tags).filter(tag => tag.name.includes(query) && !draft.tagIds.includes(tag.id));
+  for (const tag of matches) {
+    const choice = el('button', tag.name, 'tag-choice');
+    choice.type = 'button';
+    choice.onclick = () => addDraftTag(tag);
+    menu.append(choice);
+  }
+  const exact = state.tags.some(tag => tag.name === query);
+  if (!exact) {
+    const create = el('button', '', 'tag-choice');
+    create.type = 'button';
+    create.append(el('span', query), el('span', '+', 'tag-plus'));
+    create.setAttribute('aria-label', 'הוספת התגית ' + query);
+    create.onclick = () => {
+      const tag = ensureTag(query);
+      addDraftTag(tag);
+      save();
     };
-    row.append(box, el('span', tag.name));
-    menu.append(row);
+    menu.append(create);
+  } else if (!matches.length) {
+    menu.append(el('p', 'התגית כבר נוספה.', 'empty'));
   }
 }
 
 function closeTagMenu() {
+  $('tag-search').value = '';
   $('tags-menu').hidden = true;
-  $('tags-toggle').setAttribute('aria-expanded', 'false');
 }
 
 function renderDraftSubtasks() {
@@ -762,10 +805,19 @@ $('subtask-title').onkeydown = event => {
     addDraftSubtask();
   }
 };
-$('tags-toggle').onclick = () => {
-  const open = $('tags-menu').hidden;
-  $('tags-menu').hidden = !open;
-  $('tags-toggle').setAttribute('aria-expanded', open ? 'true' : 'false');
+$('tag-search').oninput = () => renderTagMenu();
+$('tag-search').onkeydown = event => {
+  if (event.key !== 'Enter') return;
+  event.preventDefault();
+  const query = $('tag-search').value.trim();
+  if (!query) return;
+  const exact = state.tags.find(tag => tag.name === query);
+  if (exact) addDraftTag(exact);
+  else {
+    const tag = ensureTag(query);
+    addDraftTag(tag);
+    save();
+  }
 };
 $('view-open').onclick = () => { view = 'open'; render(); };
 $('sort').onclick = () => $('sort-dlg').showModal();

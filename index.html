@@ -68,10 +68,14 @@ label input:not([type=checkbox]):not([type=color]),label select,label textarea{d
 label textarea{min-height:72px;padding:8px 10px;resize:vertical;line-height:1.4}
 .pair{display:flex;gap:8px}
 .pair label{flex:1;min-width:0}
+.tags-field{display:block;margin:12px 0 10px;line-height:1.4}
+.tags-field input{display:block;width:100%;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff;margin-top:6px}
+.tag-chosen{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tag-chosen button{min-height:32px;padding:0 10px;font-size:13px;border-radius:999px}
 .tag-menu{display:flex;flex-direction:column;gap:4px;margin-top:6px;max-height:180px;overflow:auto}
 .tag-menu[hidden]{display:none}
-.tag-menu label{display:flex;align-items:center;gap:8px;margin:0;padding:8px 10px;background:#F7F7F6;border-radius:10px}
-.tag-menu input{width:18px;height:18px;min-height:0}
+.tag-choice{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:start;background:#F7F7F6;border-radius:10px}
+.tag-plus{font-size:20px;line-height:1;color:var(--blue)}
 #subtask-title{flex:1;min-width:0;width:auto;border:1px solid #C9CDD2;border-radius:8px;padding:0 10px;min-height:44px;background:#fff}
 .pick{width:100%;text-align:start;background:#fff;border:1px solid #C9CDD2;border-radius:10px;display:flex;justify-content:space-between;gap:8px}
 .list{display:flex;flex-direction:column;gap:4px;margin:8px 0 12px;max-height:42vh;overflow:auto}
@@ -168,10 +172,12 @@ label textarea{min-height:72px;padding:8px 10px;resize:vertical;line-height:1.4}
       <label>קטגוריה<select id="category"></select></label>
       <label>נושא<select id="domain"></select></label>
     </div>
-    <label>תגיות
-      <button type="button" class="pick" id="tags-toggle" aria-expanded="false"><span id="tags-label">ללא תגיות</span><span>▾</span></button>
+    <div class="tags-field">
+      <span>תגיות</span>
+      <div class="tag-chosen" id="tags-chosen"></div>
+      <input id="tag-search" type="search" placeholder="חיפוש או הוספת תגית" autocomplete="off">
       <div class="tag-menu" id="tags-menu" hidden></div>
-    </label>
+    </div>
     <label>תאריך<input id="due" type="date"></label>
     <label><input id="urgent" type="checkbox"> דחוף</label>
     <h3>משימות משנה</h3>
