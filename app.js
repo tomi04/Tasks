@@ -252,6 +252,7 @@ function render() {
   list.replaceChildren();
   const tasks = visibleTasks();
   const scheduled = tasks.filter(isDueScheduled);
+  const upcoming = tasks.filter(isFuture);
   const active = tasks.filter(task => !isFuture(task) && !isDueScheduled(task));
   if (!state.tasks.length) {
     const text = 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.';
@@ -270,9 +271,16 @@ function render() {
     list.append(heading);
     renderFlat(list, scheduled);
   }
-  if (!active.length && !scheduled.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
+  if (!active.length && !scheduled.length && !upcoming.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
   else if (active.length && (view === 'combined' || view === 'open')) renderFlat(list, active);
   else if (active.length) renderGroups(list, active);
+  if (upcoming.length) {
+    const heading = el('h2');
+    heading.append(document.createTextNode('בהמשך '));
+    heading.append(el('small', '(' + upcoming.length + ')'));
+    list.append(heading);
+    renderFlat(list, upcoming);
+  }
 }
 
 function pill(name, color, urgent) {
@@ -605,6 +613,7 @@ $('task-dlg').onclose = () => {
     if (data.subtasks.length) data.done = data.subtasks.every(sub => sub.done);
     if (editing) Object.assign(editing, data);
     else state.tasks.push({ id: uid(), done: false, ...data });
+    filters = { categories: [], domains: [], tags: [] };
     save();
   }
   editing = null;
