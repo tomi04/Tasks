@@ -301,15 +301,23 @@ function taskRow(task) {
   box.checked = task.done;
   box.setAttribute('aria-label', 'בוצע: ' + task.title);
   box.onchange = () => setTaskDone(task, box.checked);
+  const main = el('div', '', 'main');
   const title = el('button', task.title, 't');
   title.type = 'button';
   title.onclick = () => openTask(task);
+  main.append(title);
+  const tags = named(task.tagIds.map(id => byId(state.tags, id)).filter(Boolean));
+  if (tags.length) {
+    const list = el('div', '', 'tags');
+    for (const tag of tags) list.append(el('span', tag.name, 'tag'));
+    main.append(list);
+  }
   const side = el('div', '', 'side');
   const domain = byId(state.domains, task.domainId);
   if (domain) side.append(pill(domain.name, domain.color));
   if (task.urgent) side.append(pill('דחוף', '', true));
   if (task.date) side.append(el('span', formatDate(task.date), 'when-tag'));
-  row.append(box, title, side);
+  row.append(box, main, side);
   return row;
 }
 
