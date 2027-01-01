@@ -12,6 +12,7 @@ let editing = null;
 let db = null;
 let pick = null;
 let manageKind = 'categories';
+let settingsOpen = false;
 let manageEditId = null;
 let manageColor = COLORS[0];
 
@@ -464,7 +465,8 @@ function openManage(kind) {
   manageKind = kind;
   manageEditId = null;
   manageColor = COLORS[state[kind].length % COLORS.length];
-  $('manage-title').textContent = kind === 'categories' ? 'ניהול קטגוריות' : 'ניהול תחומים';
+  $('manage-title').textContent = kind === 'categories' ? 'ניהול קטגוריות' : kind === 'domains' ? 'ניהול נושאים' : 'ניהול תגיות';
+  $('manage-colors').hidden = kind === 'tags';
   $('manage-name').value = '';
   $('manage-save').textContent = 'הוספה';
   $('manage-cancel-edit').hidden = true;
@@ -480,15 +482,18 @@ function renderManage() {
   if (!items.length) list.append(el('p', 'עדיין אין פריטים.', 'empty'));
   for (const item of items) {
     const row = el('div', '', 'manage-item');
-    const dot = el('span', '', 'dot');
-    dot.style.background = item.color;
     const edit = el('button', 'עריכה');
     edit.type = 'button';
     edit.onclick = () => startEdit(item);
     const remove = el('button', 'מחיקה');
     remove.type = 'button';
     remove.onclick = () => removeManaged(item);
-    row.append(dot, el('span', item.name, 'name'), edit, remove);
+    if (item.color) {
+      const dot = el('span', '', 'dot');
+      dot.style.background = item.color;
+      row.append(dot);
+    }
+    row.append(el('span', item.name, 'name'), edit, remove);
     list.append(row);
   }
   const colors = $('manage-colors');
@@ -506,7 +511,7 @@ function renderManage() {
 
 function startEdit(item) {
   manageEditId = item.id;
-  manageColor = item.color;
+  manageColor = item.color || COLORS[0];
   $('manage-name').value = item.name;
   $('manage-save').textContent = 'שמירת שינוי';
   $('manage-cancel-edit').hidden = false;
@@ -520,14 +525,17 @@ function usedBy(kind, id) {
 }
 
 function removeManaged(item) {
-  const label = manageKind === 'categories' ? 'הקטגוריה' : 'התחום';
-  if (usedBy(manageKind, item.id)) {
+  const label = manageKind === 'categories' ? 'הקטגוריה' : manageKind === 'domains' ? 'הנושא' : 'התגית';
+  if (manageKind !== 'tags' && usedBy(manageKind, item.id)) {
     alert('אי אפשר למחוק את ' + label + ' "' + item.name + '" כי יש משימות שמשויכות ' + (manageKind === 'categories' ? 'אליה' : 'אליו') + '.');
     return;
   }
   if (!confirm('למחוק את ' + label + ' "' + item.name + '"?')) return;
   state[manageKind] = state[manageKind].filter(entry => entry.id !== item.id);
   filters[manageKind] = filters[manageKind].filter(id => id !== item.id);
+  if (manageKind === 'tags') {
+    for (const task of state.tasks) task.tagIds = task.tagIds.filter(id => id !== item.id);
+  }
   if (manageEditId === item.id) cancelEdit();
   save();
   renderManage();
@@ -625,7 +633,12 @@ $('manage-form').onsubmit = event => {
   }
   if (manageEditId) {
     const item = byId(state[manageKind], manageEditId);
-    if (item) { item.name = name; item.color = manageColor; }
+    if (item) {
+      item.name = name;
+      if (manageKind !== 'tags') item.color = manageColor;
+    }
+  } else if (manageKind === 'tags') {
+    state.tags.push({ id: uid(), name });
   } else {
     state[manageKind].push({ id: uid(), name, color: manageColor });
   }
@@ -644,7 +657,23 @@ $('manage-dlg').addEventListener('close', () => {
     pick.returnToAssign = false;
     openPick(kind, 'assign');
     fillDraftLabels();
+  } else if (settingsOpen) {
+    $('settings-dlg').showModal();
   }
+});
+
+function openSettingsManage(kind) {
+  settingsOpen = true;
+  $('settings-dlg').close();
+  openManage(kind);
+}
+$('settings').onclick = () => $('settings-dlg').showModal();
+$('settings-close').onclick = () => { settingsOpen = false; $('settings-dlg').close(); };
+$('settings-categories').onclick = () => openSettingsManage('categories');
+$('settings-domains').onclick = () => openSettingsManage('domains');
+$('settings-tags').onclick = () => openSettingsManage('tags');
+$('settings-dlg').addEventListener('close', () => {
+  if (!settingsOpen) settingsOpen = false;
 });
 
 $('add').onclick = () => openTask(null);
