@@ -150,8 +150,9 @@ function visibleTasks() {
 function renderFilters() {
   const buttons = [
     ['view-combined', view === 'combined', 'משולב'],
-    ['view-categories', view === 'categories', filters.categories.length ? 'לפי קטגוריות · ' + filters.categories.length : 'לפי קטגוריות'],
-    ['view-domains', view === 'domains', filters.domains.length ? 'לפי נושאים · ' + filters.domains.length : 'לפי נושאים']
+    ['view-categories', view === 'categories', filters.categories.length ? 'קטגוריות · ' + filters.categories.length : 'קטגוריות'],
+    ['view-domains', view === 'domains', filters.domains.length ? 'נושאים · ' + filters.domains.length : 'נושאים'],
+    ['view-tags', filters.tags.length > 0, filters.tags.length ? 'תגיות · ' + filters.tags.length : 'תגיות']
   ];
   for (const [id, pressed, label] of buttons) {
     const button = $(id);
@@ -244,7 +245,7 @@ function render() {
   if (!state.tasks.length) {
     const text = state.categories.length && state.domains.length
       ? 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.'
-      : 'אין עדיין משימות. קודם מוסיפים קטגוריה ותחום מתוך "לפי קטגוריות" ו"לפי נושאים".';
+      : 'אין עדיין משימות. קודם מוסיפים קטגוריה ונושא מתפריט ההגדרות.';
     list.append(el('p', text, 'empty'));
     return;
   }
@@ -672,8 +673,11 @@ $('settings-close').onclick = () => { settingsOpen = false; $('settings-dlg').cl
 $('settings-categories').onclick = () => openSettingsManage('categories');
 $('settings-domains').onclick = () => openSettingsManage('domains');
 $('settings-tags').onclick = () => openSettingsManage('tags');
-$('settings-dlg').addEventListener('close', () => {
-  if (!settingsOpen) settingsOpen = false;
+$('settings-dlg').addEventListener('click', event => {
+  if (event.target === $('settings-dlg')) {
+    settingsOpen = false;
+    $('settings-dlg').close();
+  }
 });
 
 $('add').onclick = () => openTask(null);
@@ -699,16 +703,14 @@ for (const button of document.querySelectorAll('#sort-dlg [data-sort]')) {
 }
 $('view-categories').onclick = () => { view = 'categories'; render(); openPick('categories', 'filter'); };
 $('view-domains').onclick = () => { view = 'domains'; render(); openPick('domains', 'filter'); };
-$('more').onclick = () => $('menu-dlg').showModal();
-$('menu-close').onclick = () => $('menu-dlg').close();
-$('filter-tags').onclick = () => { $('menu-dlg').close(); openPick('tags', 'filter'); };
+$('view-tags').onclick = () => openPick('tags', 'filter');
 $('voice').onclick = () => alert('הודעה קולית עדיין לא זמינה.');
 $('whatsapp').onclick = () => alert('ייבוא מוואטסאפ עדיין לא זמין.');
 $('clear').onclick = () => {
   if (db && confirm('למחוק את כל המשימות שבוצעו?')) {
     state.tasks = state.tasks.filter(task => !task.done);
     save();
-    $('menu-dlg').close();
+    $('settings-dlg').close();
   }
 };
 
@@ -730,7 +732,7 @@ $('file').onchange = async () => {
       state = next;
       filters = { categories: [], domains: [], tags: [] };
       save();
-      $('menu-dlg').close();
+      $('settings-dlg').close();
     }
   } catch {
     alert('הקובץ אינו גיבוי תקין.');
@@ -760,36 +762,5 @@ $('date').textContent = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day:
   }
   navigator.storage?.persist?.();
 })();
-
-let installPrompt = null;
-const installButton = $('install');
-const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-
-function refreshInstallButton() {
-  installButton.hidden = standalone || !(installPrompt || ios);
-}
-
-window.addEventListener('beforeinstallprompt', event => {
-  event.preventDefault();
-  installPrompt = event;
-  refreshInstallButton();
-});
-window.addEventListener('appinstalled', () => {
-  installPrompt = null;
-  refreshInstallButton();
-});
-installButton.onclick = async () => {
-  $('menu-dlg').close();
-  if (installPrompt) {
-    installPrompt.prompt();
-    await installPrompt.userChoice;
-    installPrompt = null;
-    refreshInstallButton();
-    return;
-  }
-  if (ios) alert('להתקנה באייפון: לחץ על שיתוף, ואז על הוספה למסך הבית.');
-};
-refreshInstallButton();
 
 navigator.serviceWorker?.register('sw.js');

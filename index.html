@@ -24,11 +24,15 @@ h3{font-size:15px;margin:16px 0 8px}
 .when{color:var(--muted);gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:48%}
 .when svg{width:16px;height:16px;flex:none}
 #date{white-space:nowrap;font-size:13px}
-.more{min-height:32px;padding:0 8px;background:transparent;color:var(--muted);font-size:13px}
+.more{min-height:40px;min-width:40px;padding:0;background:transparent;color:var(--ink);display:grid;place-items:center}
+.more svg{width:22px;height:22px}
+.dlg-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.dlg-head h2{margin:0}
+.icon-close{min-height:36px;min-width:36px;padding:0;background:transparent;font-size:22px;line-height:1}
 button,input,select{font:inherit;color:inherit}
 button{border:0;background:#E7E4DE;border-radius:999px;padding:0 14px;min-height:44px;cursor:pointer}
 .primary{background:var(--blue);color:#fff}
-.views button{flex:1;min-width:0;min-height:40px;padding:0 8px;font-size:14px;background:#E7E4DE;box-shadow:0 1px 0 #fff8}
+.views button{flex:1;min-width:0;min-height:40px;padding:0 4px;font-size:13px;background:#E7E4DE;box-shadow:0 1px 0 #fff8}
 .views button[aria-pressed=true]{background:var(--blue);color:#fff}
 .sortbar{display:flex;justify-content:flex-start;margin-top:8px}
 .sortbar button{min-height:36px;font-size:13px;background:transparent;color:var(--muted);padding:0 4px}
@@ -89,14 +93,16 @@ label input:not([type=checkbox]):not([type=color]),label select{display:block;wi
   <div class="when">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
     <small id="date"></small>
-    <button type="button" class="more" id="settings">הגדרות</button>
-    <button type="button" class="more" id="more">עוד</button>
+    <button type="button" class="more" id="settings" aria-label="תפריט">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="4" width="2.4" height="16" rx="1.2"/><rect x="10.8" y="4" width="2.4" height="16" rx="1.2"/><rect x="16.6" y="4" width="2.4" height="16" rx="1.2"/></svg>
+    </button>
   </div>
 </header>
 <div class="views" role="group" aria-label="תצוגה">
   <button type="button" id="view-combined" aria-pressed="true">משולב</button>
-  <button type="button" id="view-categories" aria-pressed="false">לפי קטגוריות</button>
-  <button type="button" id="view-domains" aria-pressed="false">לפי נושאים</button>
+  <button type="button" id="view-categories" aria-pressed="false">קטגוריות</button>
+  <button type="button" id="view-domains" aria-pressed="false">נושאים</button>
+  <button type="button" id="view-tags" aria-pressed="false">תגיות</button>
 </div>
 <div class="sortbar">
   <button type="button" id="sort">מיון: דחופות קודם</button>
@@ -130,24 +136,17 @@ label input:not([type=checkbox]):not([type=color]),label select{display:block;wi
 </dialog>
 
 <dialog id="settings-dlg">
-  <h2>הגדרות</h2>
-  <div class="menu-list">
-    <button type="button" id="settings-categories">קטגוריות</button>
-    <button type="button" id="settings-domains">נושאים</button>
-    <button type="button" id="settings-tags">תגיות</button>
-    <button type="button" id="settings-close">סגירה</button>
+  <div class="dlg-head">
+    <h2>הגדרות</h2>
+    <button type="button" class="icon-close" id="settings-close" aria-label="סגירה">×</button>
   </div>
-</dialog>
-
-<dialog id="menu-dlg">
-  <h2>פעולות</h2>
   <div class="menu-list">
-    <button type="button" id="install" hidden>התקנת האפליקציה</button>
-    <button type="button" id="filter-tags">סינון לפי תגיות</button>
+    <button type="button" id="settings-categories">ניהול קטגוריות</button>
+    <button type="button" id="settings-domains">ניהול נושאים</button>
+    <button type="button" id="settings-tags">ניהול תגיות</button>
     <button type="button" id="clear">מחיקת משימות שבוצעו</button>
-    <button type="button" id="export">שמירת גיבוי</button>
+    <button type="button" id="export">גיבוי</button>
     <button type="button" id="import">שחזור מגיבוי</button>
-    <button type="button" id="menu-close">סגירה</button>
   </div>
   <input id="file" type="file" accept=".json,application/json" hidden>
 </dialog>
