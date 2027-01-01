@@ -1,17 +1,19 @@
 const $ = id => document.getElementById(id);
-const COLORS = ['#3F5F75', '#2F6F4E', '#8A5A2B', '#7A3E6D', '#A3342B', '#2C6E8A', '#5C6B3A', '#6D4C41'];
-const DEFAULTS = {
-  categories: [['עבודה', '#3F5F75'], ['בית', '#2F6F4E'], ['פרויקטים אישיים', '#7A3E6D']],
-  domains: [['שיחות טלפון', '#2C6E8A'], ['קניות', '#8A5A2B'], ['מעקב', '#5C6B3A']]
-};
+const COLORS = ['#3F5F75', '#2F6F4E', '#8A5A2B', '#7A3E6D', '#A3342B', '#2C6E8A', '#5C6B3A', '#6D4C41', '#E36A12'];
+const COLOR_NAMES = { '#E36A12': 'כתום' };
+const STATE_VERSION = 3;
 
 let state = emptyState();
 let filters = { categories: [], domains: [], tags: [] };
+let view = 'combined';
+let sortMode = 'newest';
+const SORT_LABELS = { newest: 'החדשה ביותר', urgent: 'דחופות קודם', date: 'לפי תאריך', name: 'לפי שם' };
 let draft = emptyDraft();
 let editing = null;
 let db = null;
 let pick = null;
 let manageKind = 'categories';
+let settingsOpen = false;
 let manageEditId = null;
 let manageColor = COLORS[0];
 
@@ -19,11 +21,11 @@ const req = r => new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.o
 const store = mode => db.transaction('kv', mode).objectStore('kv');
 
 function emptyState() {
-  return { version: 2, tasks: [], categories: [], domains: [], tags: [] };
+  return { version: STATE_VERSION, tasks: [], categories: [], domains: [], tags: [] };
 }
 
 function emptyDraft() {
-  return { title: '', categoryId: '', domainId: '', tagIds: [], urgent: false };
+  return { title: '', categoryId: '', domainId: '', tagIds: [], urgent: false, date: '', subtasks: [] };
 }
 
 function uid() {
@@ -45,8 +47,24 @@ function named(list) {
   return list.slice().sort((a, b) => a.name.localeCompare(b.name, 'he'));
 }
 
-function seed(kind) {
-  return DEFAULTS[kind].map(([name, color]) => ({ id: uid(), name, color }));
+function today() {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return now.getFullYear() + '-' + month + '-' + day;
+}
+
+function isFuture(task) {
+  return !!task.date && task.date > today();
+}
+
+function isDueScheduled(task) {
+  return !!task.date && task.date <= today() && !task.done;
+}
+
+function formatDate(value) {
+  const [year, month, day] = value.split('-').map(Number);
+  return new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day));
 }
 
 function ensureNamed(list, name, color) {
@@ -66,36 +84,54 @@ function normalizeItem(item, withColor) {
   return next;
 }
 
+function normalizeSubtasks(list) {
+  return (Array.isArray(list) ? list : []).flatMap(item => {
+    if (!item || typeof item.title !== 'string' || !item.title.trim()) return [];
+    return [{ id: typeof item.id === 'string' && item.id ? item.id : uid(), title: item.title.trim(), done: !!item.done }];
+  });
+}
+
+function normalizeDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : '';
+}
+
+function optionalId(items, id, name) {
+  const existing = byId(items, id);
+  if (existing) return existing.id;
+  const created = ensureNamed(items, name, COLORS[items.length % COLORS.length]);
+  return created ? created.id : '';
+}
+
 function migrateTasks(tasks, categories, domains, tags) {
   return (Array.isArray(tasks) ? tasks : []).flatMap(task => {
     if (!task || typeof task.title !== 'string') return [];
-    const category = byId(categories, task.categoryId) || ensureNamed(categories, task.topic || task.category, COLORS[categories.length % COLORS.length]);
-    const domain = byId(domains, task.domainId) || ensureNamed(domains, task.type || task.domain, COLORS[domains.length % COLORS.length]);
-    if (!category || !domain) return [];
+    const categoryId = optionalId(categories, task.categoryId, task.topic || task.category);
+    const domainId = optionalId(domains, task.domainId, task.type || task.domain);
     const tagIds = Array.isArray(task.tagIds)
       ? task.tagIds.filter(id => byId(tags, id))
       : (Array.isArray(task.tags) ? task.tags.map(name => ensureNamed(tags, name)).filter(Boolean).map(tag => tag.id) : []);
+    const subtasks = normalizeSubtasks(task.subtasks);
     return [{
       id: task.id || uid(),
       title: task.title.trim(),
-      categoryId: category.id,
-      domainId: domain.id,
+      categoryId,
+      domainId,
       tagIds: [...new Set(tagIds)],
       urgent: !!task.urgent,
-      done: !!task.done
+      done: !!task.done,
+      date: normalizeDate(task.date),
+      subtasks
     }];
   }).filter(task => task.title);
 }
 
-function normalizeState(raw, seedIfEmpty) {
+function normalizeState(raw) {
   const next = emptyState();
   const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : { tasks: raw };
   next.categories = (Array.isArray(source.categories) ? source.categories : []).map(item => normalizeItem(item, true)).filter(Boolean);
   next.domains = (Array.isArray(source.domains) ? source.domains : []).map(item => normalizeItem(item, true)).filter(Boolean);
   next.tags = (Array.isArray(source.tags) ? source.tags : []).map(item => normalizeItem(item, false)).filter(Boolean);
   next.tasks = migrateTasks(source.tasks, next.categories, next.domains, next.tags);
-  if (seedIfEmpty && !next.categories.length) next.categories = seed('categories');
-  if (seedIfEmpty && !next.domains.length) next.domains = seed('domains');
   return next;
 }
 
@@ -107,79 +143,133 @@ function save() {
   render();
 }
 
+function matchesFilters(task) {
+  if (filters.categories.length && !filters.categories.includes(task.categoryId)) return false;
+  if (filters.domains.length && !filters.domains.includes(task.domainId)) return false;
+  if (filters.tags.length && !filters.tags.every(id => task.tagIds.includes(id))) return false;
+  return true;
+}
+
 function visibleTasks() {
-  return state.tasks.filter(task => {
-    if (filters.categories.length && !filters.categories.includes(task.categoryId)) return false;
-    if (filters.domains.length && !filters.domains.includes(task.domainId)) return false;
-    if (filters.tags.length && !filters.tags.every(id => task.tagIds.includes(id))) return false;
-    return true;
-  });
+  return state.tasks.filter(task => view !== 'open' || !task.done);
 }
 
 function renderFilters() {
   const buttons = [
-    ['filter-category', filters.categories.length, 'קטגוריה'],
-    ['filter-domain', filters.domains.length, 'תחום'],
-    ['filter-tags', filters.tags.length, 'תגיות']
+    ['view-combined', view === 'combined', 'משולב'],
+    ['view-open', view === 'open', 'כל המשימות'],
+    ['view-categories', view === 'categories', 'קטגוריות'],
+    ['view-domains', view === 'domains', 'נושאים'],
+    ['view-tags', view === 'tags', 'תגיות']
   ];
-  for (const [id, count, label] of buttons) {
+  for (const [id, pressed, label] of buttons) {
     const button = $(id);
-    button.setAttribute('aria-pressed', count ? 'true' : 'false');
-    button.textContent = count ? label + ' · ' + count : label;
+    button.setAttribute('aria-pressed', pressed ? 'true' : 'false');
+    button.textContent = label;
   }
-  const chips = $('active-filters');
-  chips.replaceChildren();
-  const entries = [
-    ...filters.categories.map(id => ['categories', id, byId(state.categories, id)]),
-    ...filters.domains.map(id => ['domains', id, byId(state.domains, id)]),
-    ...filters.tags.map(id => ['tags', id, byId(state.tags, id)])
-  ].filter(([, , item]) => item);
-  chips.hidden = !entries.length;
-  for (const [kind, id, item] of entries) {
-    const chip = el('span', '', 'chip');
-    if (item.color) {
-      const dot = el('span', '', 'dot');
-      dot.style.background = item.color;
-      chip.append(dot);
+  $('active-filters').hidden = true;
+}
+
+function groupKey(task) {
+  return view === 'domains' ? task.domainId : task.categoryId;
+}
+
+function groupList() {
+  return view === 'domains' ? state.domains : state.categories;
+}
+
+function sortTasks(tasks) {
+  return tasks.slice().sort((a, b) => {
+    const done = a.done - b.done;
+    if (done) return done;
+    if (sortMode === 'newest') return state.tasks.indexOf(b) - state.tasks.indexOf(a);
+    if (sortMode === 'name') return a.title.localeCompare(b.title, 'he');
+    if (sortMode === 'date') {
+      if (a.date && b.date) return a.date.localeCompare(b.date) || a.title.localeCompare(b.title, 'he');
+      if (a.date) return -1;
+      if (b.date) return 1;
+      return a.title.localeCompare(b.title, 'he');
     }
-    chip.append(document.createTextNode(item.name));
-    const remove = el('button', '×');
-    remove.type = 'button';
-    remove.setAttribute('aria-label', 'הסרת סינון ' + item.name);
-    remove.onclick = () => {
-      filters[kind] = filters[kind].filter(value => value !== id);
-      render();
-    };
-    chip.append(remove);
-    chips.append(chip);
+    if (sortMode === 'urgent') return b.urgent - a.urgent || state.tasks.indexOf(b) - state.tasks.indexOf(a);
+    return state.tasks.indexOf(b) - state.tasks.indexOf(a);
+  });
+}
+
+function renderTaskBlock(list, task) {
+  list.append(taskRow(task));
+  for (const sub of task.subtasks) list.append(subtaskRow(task, sub));
+}
+
+function renderFlat(list, tasks) {
+  for (const task of sortTasks(tasks)) renderTaskBlock(list, task);
+}
+
+function renderGroups(list, tasks) {
+  const groups = view === 'tags'
+    ? named(state.tags).map(item => ({ item, tasks: tasks.filter(task => task.tagIds.includes(item.id)) }))
+    : named(groupList()).map(item => ({ item, tasks: tasks.filter(task => groupKey(task) === item.id) }));
+  const loose = view === 'tags'
+    ? tasks.filter(task => !task.tagIds.some(id => byId(state.tags, id)))
+    : tasks.filter(task => !groups.some(group => group.item.id === groupKey(task)));
+  if (loose.length) groups.push({ item: { name: view === 'tags' ? 'ללא תגיות' : view === 'domains' ? 'ללא נושא' : 'ללא קטגוריה' }, tasks: loose });
+  for (const group of groups) {
+    const sorted = sortTasks(group.tasks);
+    if (!sorted.length) continue;
+    const section = el('section', '', 'group');
+    const heading = el('h2');
+    if (view === 'domains' && group.item.color) heading.style.color = group.item.color;
+    heading.append(document.createTextNode(group.item.name + ' '));
+    heading.append(el('small', '(' + sorted.filter(task => !task.done).length + ')'));
+    section.append(heading);
+    for (const task of sorted) renderTaskBlock(section, task);
+    list.append(section);
   }
 }
 
 function render() {
   renderFilters();
+  $('sort').textContent = 'מיון: ' + SORT_LABELS[sortMode];
   const list = $('list');
   list.replaceChildren();
   const tasks = visibleTasks();
+  const scheduled = tasks.filter(isDueScheduled);
+  const upcoming = tasks.filter(isFuture);
+  const active = tasks.filter(task => !isFuture(task) && !isDueScheduled(task));
   if (!state.tasks.length) {
-    list.append(el('p', 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.', 'empty'));
+    const text = 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.';
+    list.append(el('p', text, 'empty'));
     return;
   }
   if (!tasks.length) {
-    list.append(el('p', 'אין משימות שמתאימות לסינון.', 'empty'));
+    list.append(el('p', 'אין משימות פתוחות.', 'empty'));
     return;
   }
-  for (const category of named(state.categories)) {
-    const group = tasks.filter(task => task.categoryId === category.id)
-      .sort((a, b) => a.done - b.done || b.urgent - a.urgent || a.title.localeCompare(b.title, 'he'));
-    if (!group.length) continue;
+  if (scheduled.length) {
     const heading = el('h2');
-    const dot = el('span', '', 'dot');
-    dot.style.background = category.color;
-    heading.append(dot, document.createTextNode(' ' + category.name + ' '));
-    heading.append(el('small', '(' + group.filter(task => !task.done).length + ')'));
+    heading.append(document.createTextNode('מתוזמנות '));
+    heading.append(el('small', '(' + scheduled.length + ')'));
     list.append(heading);
-    for (const task of group) list.append(taskRow(task));
+    renderFlat(list, scheduled);
   }
+  if (!active.length && !scheduled.length && !upcoming.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
+  else if (active.length && (view === 'combined' || view === 'open')) renderFlat(list, active);
+  else if (active.length) renderGroups(list, active);
+  if (upcoming.length) {
+    const heading = el('h2');
+    heading.append(document.createTextNode('מתוזמנות '));
+    heading.append(el('small', '(' + upcoming.length + ')'));
+    list.append(heading);
+    renderFlat(list, upcoming);
+  }
+}
+
+function pill(name, color, urgent) {
+  const tag = el('span', name, 'pill' + (urgent ? ' urg' : ''));
+  if (color && !urgent) {
+    tag.style.background = 'color-mix(in srgb, ' + color + ' 22%, white)';
+    tag.style.color = color;
+  }
+  return tag;
 }
 
 function taskRow(task) {
@@ -188,68 +278,114 @@ function taskRow(task) {
   box.type = 'checkbox';
   box.checked = task.done;
   box.setAttribute('aria-label', 'בוצע: ' + task.title);
-  box.onchange = () => { task.done = box.checked; save(); };
-  const body = el('div', '', 'body');
+  box.onchange = () => setTaskDone(task, box.checked);
   const title = el('button', task.title, 't');
   title.type = 'button';
   title.onclick = () => openTask(task);
-  const meta = el('div', '', 'meta');
+  const side = el('div', '', 'side');
   const domain = byId(state.domains, task.domainId);
-  if (domain) meta.append(colorTag(domain.name, domain.color));
-  if (task.urgent) meta.append(el('span', 'דחוף', 'tag urg'));
-  for (const id of task.tagIds) {
-    const tag = byId(state.tags, id);
-    if (tag) meta.append(el('span', tag.name, 'tag'));
-  }
-  body.append(title, meta);
-  row.append(box, body);
+  if (domain) side.append(pill(domain.name, domain.color));
+  if (task.urgent) side.append(pill('דחוף', '', true));
+  if (task.date) side.append(el('span', formatDate(task.date), 'when-tag'));
+  row.append(box, title, side);
   return row;
 }
 
-function colorTag(name, color) {
-  const tag = el('span', '', 'tag');
-  const dot = el('span', '', 'dot');
-  dot.style.background = color;
-  tag.append(dot, document.createTextNode(name));
-  return tag;
+function subtaskRow(task, sub) {
+  const row = el('div', '', 'row sub' + (sub.done ? ' done' : ''));
+  const box = el('input');
+  box.type = 'checkbox';
+  box.checked = sub.done;
+  box.setAttribute('aria-label', 'בוצע: ' + sub.title);
+  box.onchange = () => setSubtaskDone(task, sub, box.checked);
+  const title = el('button', sub.title, 't');
+  title.type = 'button';
+  title.onclick = () => openTask(task);
+  row.append(box, title);
+  return row;
+}
+
+function setTaskDone(task, done) {
+  task.done = done;
+  for (const sub of task.subtasks) sub.done = done;
+  save();
+}
+
+function setSubtaskDone(task, sub, done) {
+  sub.done = done;
+  task.done = task.subtasks.length > 0 && task.subtasks.every(item => item.done);
+  save();
 }
 
 function fillDraftLabels() {
   const category = byId(state.categories, draft.categoryId);
   const domain = byId(state.domains, draft.domainId);
-  $('category-label').textContent = category ? category.name : 'בחירת קטגוריה';
-  $('domain-label').textContent = domain ? domain.name : 'בחירת תחום';
+  $('category-label').textContent = category ? category.name : 'ללא קטגוריה';
+  $('domain-label').textContent = domain ? domain.name : 'ללא נושא';
   const names = draft.tagIds.map(id => byId(state.tags, id)).filter(Boolean).map(tag => tag.name);
-  $('tags-label').textContent = names.length ? names.join(', ') : 'בחירת תגיות';
+  $('tags-label').textContent = names.length ? names.join(', ') : 'ללא תגיות';
+}
+
+function renderDraftSubtasks() {
+  const list = $('subtasks');
+  list.replaceChildren();
+  if (!draft.subtasks.length) list.append(el('p', 'אין משימות משנה.', 'empty'));
+  for (const sub of draft.subtasks) {
+    const row = el('div', '', 'sub-edit');
+    const box = el('input');
+    box.type = 'checkbox';
+    box.checked = sub.done;
+    box.onchange = () => { sub.done = box.checked; };
+    const remove = el('button', 'מחיקה');
+    remove.type = 'button';
+    remove.onclick = () => {
+      draft.subtasks = draft.subtasks.filter(item => item !== sub);
+      renderDraftSubtasks();
+    };
+    row.append(box, el('span', sub.title, 'name'), remove);
+    list.append(row);
+  }
 }
 
 function openTask(task) {
   editing = task;
   draft = task
-    ? { title: task.title, categoryId: task.categoryId, domainId: task.domainId, tagIds: task.tagIds.slice(), urgent: task.urgent }
+    ? { title: task.title, categoryId: task.categoryId, domainId: task.domainId, tagIds: task.tagIds.slice(), urgent: task.urgent, date: task.date || '', subtasks: task.subtasks.map(sub => ({ ...sub })) }
     : emptyDraft();
   $('task-title').textContent = task ? 'עריכת משימה' : 'משימה חדשה';
   $('title').value = draft.title;
+  $('due').value = draft.date;
   $('urgent').checked = draft.urgent;
+  $('subtask-title').value = '';
   $('del').hidden = !task;
   fillDraftLabels();
+  renderDraftSubtasks();
   $('task-dlg').returnValue = '';
   $('task-dlg').showModal();
   $('title').focus();
+}
+
+function addDraftSubtask() {
+  const title = $('subtask-title').value.trim();
+  if (!title) return;
+  draft.subtasks.push({ id: uid(), title, done: false });
+  $('subtask-title').value = '';
+  renderDraftSubtasks();
+  $('subtask-title').focus();
 }
 
 function openPick(kind, mode) {
   pick = { kind, mode, selected: mode === 'filter' ? filters[kind].slice() : kind === 'tags' ? draft.tagIds.slice() : [] };
   const titles = {
     categories: mode === 'filter' ? 'סינון לפי קטגוריה' : 'בחירת קטגוריה',
-    domains: mode === 'filter' ? 'סינון לפי תחום' : 'בחירת תחום',
+    domains: mode === 'filter' ? 'סינון לפי נושא' : 'בחירת תחום',
     tags: mode === 'filter' ? 'סינון לפי תגיות' : 'בחירת תגיות'
   };
   $('pick-title').textContent = titles[kind];
   $('pick-search').hidden = kind !== 'tags';
   $('pick-search').value = '';
   $('pick-clear').hidden = mode !== 'filter';
-  $('pick-manage').hidden = !(mode === 'filter' && kind !== 'tags');
+  $('pick-manage').hidden = kind === 'tags' || !(mode === 'filter' || !state[kind].length);
   $('pick-create').hidden = true;
   renderPick();
   $('pick-dlg').showModal();
@@ -271,11 +407,21 @@ function renderPick() {
   const exact = pick.kind === 'tags' && query && state.tags.some(tag => tag.name === query);
   $('pick-create').hidden = !(pick.kind === 'tags' && query && !exact);
   $('pick-create').textContent = 'הוספת התגית "' + query + '"';
-  $('pick-empty').hidden = items.length > 0;
+  $('pick-empty').hidden = items.length > 0 || (pick.mode === 'assign' && pick.kind !== 'tags');
   $('pick-empty').textContent = pick.kind === 'tags'
     ? (state.tags.length ? 'לא נמצאו תגיות לחיפוש הזה.' : 'אין עדיין תגיות. אפשר להוסיף תגית חדשה.')
     : 'אין פריטים. אפשר להוסיף אותם בניהול.';
   const multi = pick.kind === 'tags' || pick.mode === 'filter';
+  if (pick.mode === 'assign' && pick.kind !== 'tags') {
+    const none = el('button', '', 'option');
+    none.type = 'button';
+    const selected = !(pick.kind === 'categories' ? draft.categoryId : draft.domainId);
+    none.setAttribute('aria-pressed', selected ? 'true' : 'false');
+    none.append(el('span', pick.kind === 'categories' ? 'ללא קטגוריה' : 'ללא נושא', 'name'));
+    if (selected) none.append(el('span', '✓'));
+    none.onclick = () => choosePick('');
+    list.append(none);
+  }
   for (const item of items) {
     const selected = multi
       ? pick.selected.includes(item.id)
@@ -328,7 +474,8 @@ function openManage(kind) {
   manageKind = kind;
   manageEditId = null;
   manageColor = COLORS[state[kind].length % COLORS.length];
-  $('manage-title').textContent = kind === 'categories' ? 'ניהול קטגוריות' : 'ניהול תחומים';
+  $('manage-title').textContent = kind === 'categories' ? 'ניהול קטגוריות' : kind === 'domains' ? 'ניהול נושאים' : 'ניהול תגיות';
+  $('manage-colors').hidden = kind === 'tags';
   $('manage-name').value = '';
   $('manage-save').textContent = 'הוספה';
   $('manage-cancel-edit').hidden = true;
@@ -344,15 +491,18 @@ function renderManage() {
   if (!items.length) list.append(el('p', 'עדיין אין פריטים.', 'empty'));
   for (const item of items) {
     const row = el('div', '', 'manage-item');
-    const dot = el('span', '', 'dot');
-    dot.style.background = item.color;
     const edit = el('button', 'עריכה');
     edit.type = 'button';
     edit.onclick = () => startEdit(item);
     const remove = el('button', 'מחיקה');
     remove.type = 'button';
     remove.onclick = () => removeManaged(item);
-    row.append(dot, el('span', item.name, 'name'), edit, remove);
+    if (item.color) {
+      const dot = el('span', '', 'dot');
+      dot.style.background = item.color;
+      row.append(dot);
+    }
+    row.append(el('span', item.name, 'name'), edit, remove);
     list.append(row);
   }
   const colors = $('manage-colors');
@@ -361,7 +511,7 @@ function renderManage() {
     const swatch = el('button', '', 'swatch');
     swatch.type = 'button';
     swatch.style.background = color;
-    swatch.setAttribute('aria-label', 'צבע ' + color);
+    swatch.setAttribute('aria-label', 'צבע ' + (COLOR_NAMES[color] || color));
     swatch.setAttribute('aria-pressed', color === manageColor ? 'true' : 'false');
     swatch.onclick = () => { manageColor = color; renderManage(); };
     colors.append(swatch);
@@ -370,7 +520,7 @@ function renderManage() {
 
 function startEdit(item) {
   manageEditId = item.id;
-  manageColor = item.color;
+  manageColor = item.color || COLORS[0];
   $('manage-name').value = item.name;
   $('manage-save').textContent = 'שמירת שינוי';
   $('manage-cancel-edit').hidden = false;
@@ -384,14 +534,17 @@ function usedBy(kind, id) {
 }
 
 function removeManaged(item) {
-  const label = manageKind === 'categories' ? 'הקטגוריה' : 'התחום';
-  if (usedBy(manageKind, item.id)) {
+  const label = manageKind === 'categories' ? 'הקטגוריה' : manageKind === 'domains' ? 'הנושא' : 'התגית';
+  if (manageKind !== 'tags' && usedBy(manageKind, item.id)) {
     alert('אי אפשר למחוק את ' + label + ' "' + item.name + '" כי יש משימות שמשויכות ' + (manageKind === 'categories' ? 'אליה' : 'אליו') + '.');
     return;
   }
   if (!confirm('למחוק את ' + label + ' "' + item.name + '"?')) return;
   state[manageKind] = state[manageKind].filter(entry => entry.id !== item.id);
   filters[manageKind] = filters[manageKind].filter(id => id !== item.id);
+  if (manageKind === 'tags') {
+    for (const task of state.tasks) task.tagIds = task.tagIds.filter(id => id !== item.id);
+  }
   if (manageEditId === item.id) cancelEdit();
   save();
   renderManage();
@@ -415,9 +568,10 @@ $('task-form').onsubmit = event => {
   }
   draft.title = $('title').value.trim();
   draft.urgent = $('urgent').checked;
-  if (!draft.title || !draft.categoryId || !draft.domainId) {
+  draft.date = normalizeDate($('due').value);
+  if (!draft.title) {
     event.preventDefault();
-    alert('צריך למלא משימה, קטגוריה ותחום.');
+    alert('צריך למלא משימה.');
   }
 };
 
@@ -432,10 +586,14 @@ $('task-dlg').onclose = () => {
       categoryId: draft.categoryId,
       domainId: draft.domainId,
       tagIds: draft.tagIds.slice(),
-      urgent: draft.urgent
+      urgent: draft.urgent,
+      date: draft.date,
+      subtasks: draft.subtasks.map(sub => ({ id: sub.id, title: sub.title, done: !!sub.done }))
     };
+    if (data.subtasks.length) data.done = data.subtasks.every(sub => sub.done);
     if (editing) Object.assign(editing, data);
     else state.tasks.push({ id: uid(), done: false, ...data });
+    filters = { categories: [], domains: [], tags: [] };
     save();
   }
   editing = null;
@@ -452,7 +610,8 @@ $('pick-clear').onclick = () => {
 };
 $('pick-manage').onclick = () => {
   const kind = pick.kind;
-  pick.returnToFilter = true;
+  pick.returnToFilter = pick.mode === 'filter';
+  pick.returnToAssign = pick.mode === 'assign';
   $('pick-dlg').close();
   openManage(kind);
 };
@@ -470,7 +629,7 @@ $('pick-create').onclick = () => {
 };
 $('pick-dlg').addEventListener('close', () => {
   if (pick && pick.mode === 'assign') fillDraftLabels();
-  if (!(pick && pick.returnToFilter)) pick = null;
+  if (!(pick && (pick.returnToFilter || pick.returnToAssign))) pick = null;
 });
 
 $('manage-form').onsubmit = event => {
@@ -484,7 +643,12 @@ $('manage-form').onsubmit = event => {
   }
   if (manageEditId) {
     const item = byId(state[manageKind], manageEditId);
-    if (item) { item.name = name; item.color = manageColor; }
+    if (item) {
+      item.name = name;
+      if (manageKind !== 'tags') item.color = manageColor;
+    }
+  } else if (manageKind === 'tags') {
+    state.tags.push({ id: uid(), name });
   } else {
     state[manageKind].push({ id: uid(), name, color: manageColor });
   }
@@ -498,20 +662,65 @@ $('manage-dlg').addEventListener('close', () => {
   if (pick && pick.returnToFilter) {
     pick.returnToFilter = false;
     openPick(pick.kind, 'filter');
+  } else if (pick && pick.returnToAssign) {
+    const kind = pick.kind;
+    pick.returnToAssign = false;
+    openPick(kind, 'assign');
+    fillDraftLabels();
+  } else if (settingsOpen) {
+    $('settings-dlg').showModal();
+  }
+});
+
+function openSettingsManage(kind) {
+  settingsOpen = true;
+  $('settings-dlg').close();
+  openManage(kind);
+}
+$('settings').onclick = () => $('settings-dlg').showModal();
+$('settings-close').onclick = () => { settingsOpen = false; $('settings-dlg').close(); };
+$('settings-categories').onclick = () => openSettingsManage('categories');
+$('settings-domains').onclick = () => openSettingsManage('domains');
+$('settings-tags').onclick = () => openSettingsManage('tags');
+$('settings-dlg').addEventListener('click', event => {
+  if (event.target === $('settings-dlg')) {
+    settingsOpen = false;
+    $('settings-dlg').close();
   }
 });
 
 $('add').onclick = () => openTask(null);
+$('subtask-add').onclick = addDraftSubtask;
+$('subtask-title').onkeydown = event => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    addDraftSubtask();
+  }
+};
 $('pick-category').onclick = () => openPick('categories', 'assign');
 $('pick-domain').onclick = () => openPick('domains', 'assign');
 $('pick-tags').onclick = () => openPick('tags', 'assign');
-$('filter-category').onclick = () => openPick('categories', 'filter');
-$('filter-domain').onclick = () => openPick('domains', 'filter');
-$('filter-tags').onclick = () => openPick('tags', 'filter');
+$('view-combined').onclick = () => { view = 'combined'; render(); };
+$('view-open').onclick = () => { view = 'open'; render(); };
+$('sort').onclick = () => $('sort-dlg').showModal();
+$('sort-close').onclick = () => $('sort-dlg').close();
+for (const button of document.querySelectorAll('#sort-dlg [data-sort]')) {
+  button.onclick = () => {
+    sortMode = button.dataset.sort;
+    $('sort-dlg').close();
+    render();
+  };
+}
+$('view-categories').onclick = () => { view = 'categories'; render(); };
+$('view-domains').onclick = () => { view = 'domains'; render(); };
+$('view-tags').onclick = () => { view = 'tags'; render(); };
+$('voice').onclick = () => alert('הודעה קולית עדיין לא זמינה.');
+$('whatsapp').onclick = () => alert('ייבוא מוואטסאפ עדיין לא זמין.');
 $('clear').onclick = () => {
   if (db && confirm('למחוק את כל המשימות שבוצעו?')) {
     state.tasks = state.tasks.filter(task => !task.done);
     save();
+    $('settings-dlg').close();
   }
 };
 
@@ -525,7 +734,7 @@ $('import').onclick = () => $('file').click();
 $('file').onchange = async () => {
   try {
     const data = JSON.parse(await $('file').files[0].text());
-    const next = normalizeState(data, true);
+    const next = normalizeState(data);
     const legacy = Array.isArray(data) && data.every(task => task && typeof task.title === 'string');
     const modern = data && typeof data === 'object' && Array.isArray(data.tasks);
     if (!legacy && !modern) throw new Error();
@@ -533,6 +742,7 @@ $('file').onchange = async () => {
       state = next;
       filters = { categories: [], domains: [], tags: [] };
       save();
+      $('settings-dlg').close();
     }
   } catch {
     alert('הקובץ אינו גיבוי תקין.');
@@ -548,10 +758,13 @@ $('date').textContent = new Intl.DateTimeFormat('he-IL', { weekday: 'long', day:
     request.onupgradeneeded = () => request.result.createObjectStore('kv');
     db = await req(request);
     const saved = await req(store('readonly').get('state'));
-    const legacy = saved ? null : await req(store('readonly').get('tasks'));
-    state = normalizeState(saved || legacy || emptyState(), !saved);
-    if (!saved) save();
-    else render();
+    if (!saved || (saved.version || 0) < STATE_VERSION) {
+      state = emptyState();
+      save();
+    } else {
+      state = normalizeState(saved);
+      render();
+    }
     $('add').disabled = false;
   } catch {
     db = null;
