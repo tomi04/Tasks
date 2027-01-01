@@ -150,12 +150,13 @@ function matchesFilters(task) {
 }
 
 function visibleTasks() {
-  return state.tasks.filter(matchesFilters);
+  return state.tasks.filter(task => matchesFilters(task) && (view !== 'open' || !task.done));
 }
 
 function renderFilters() {
   const buttons = [
     ['view-combined', view === 'combined', 'משולב'],
+    ['view-open', view === 'open', 'כל המשימות'],
     ['view-categories', view === 'categories', filters.categories.length ? 'קטגוריות · ' + filters.categories.length : 'קטגוריות'],
     ['view-domains', view === 'domains', filters.domains.length ? 'נושאים · ' + filters.domains.length : 'נושאים'],
     ['view-tags', filters.tags.length > 0, filters.tags.length ? 'תגיות · ' + filters.tags.length : 'תגיות']
@@ -258,7 +259,8 @@ function render() {
     return;
   }
   if (!tasks.length) {
-    list.append(el('p', 'אין משימות שמתאימות לסינון.', 'empty'));
+    const openLeft = state.tasks.some(task => !task.done && !isFuture(task));
+    list.append(el('p', view === 'open' && !openLeft ? 'אין משימות פתוחות.' : 'אין משימות שמתאימות לסינון.', 'empty'));
     return;
   }
   if (scheduled.length) {
@@ -269,7 +271,7 @@ function render() {
     renderFlat(list, scheduled);
   }
   if (!active.length && !scheduled.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
-  else if (active.length && view === 'combined') renderFlat(list, active);
+  else if (active.length && (view === 'combined' || view === 'open')) renderFlat(list, active);
   else if (active.length) renderGroups(list, active);
 }
 
@@ -710,6 +712,7 @@ $('pick-category').onclick = () => openPick('categories', 'assign');
 $('pick-domain').onclick = () => openPick('domains', 'assign');
 $('pick-tags').onclick = () => openPick('tags', 'assign');
 $('view-combined').onclick = () => { view = 'combined'; render(); };
+$('view-open').onclick = () => { view = 'open'; render(); };
 $('sort').onclick = () => $('sort-dlg').showModal();
 $('sort-close').onclick = () => $('sort-dlg').close();
 for (const button of document.querySelectorAll('#sort-dlg [data-sort]')) {
