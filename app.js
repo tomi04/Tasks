@@ -62,6 +62,14 @@ function isDueScheduled(task) {
   return !!task.date && task.date <= today() && !task.done;
 }
 
+function isOpenUrgent(task) {
+  return !!task.urgent && !task.done;
+}
+
+function isPinnedAhead(task) {
+  return isOpenUrgent(task) || (isDueScheduled(task) && !task.urgent) || (isFuture(task) && !task.done && !task.urgent);
+}
+
 function formatDate(value) {
   const [year, month, day] = value.split('-').map(Number);
   return new Intl.DateTimeFormat('he-IL', { day: 'numeric', month: 'short' }).format(new Date(year, month - 1, day));
@@ -210,7 +218,7 @@ function renderGroups(list, tasks) {
   const loose = view === 'tags'
     ? tasks.filter(task => !task.tagIds.some(id => byId(state.tags, id)))
     : tasks.filter(task => !groups.some(group => group.item.id === groupKey(task)));
-  if (loose.length) groups.push({ item: { name: view === 'tags' ? 'ללא תגיות' : view === 'domains' ? 'ללא נושא' : 'ללא קטגוריה' }, tasks: loose });
+  if (loose.length) groups.unshift({ item: { name: view === 'tags' ? 'ללא תגיות' : view === 'domains' ? 'ללא נושא' : 'ללא קטגוריה' }, tasks: loose });
   for (const group of groups) {
     const sorted = sortTasks(group.tasks);
     if (!sorted.length) continue;
@@ -225,15 +233,24 @@ function renderGroups(list, tasks) {
   }
 }
 
+function renderNamedGroup(list, name, tasks) {
+  const heading = el('h2');
+  heading.append(document.createTextNode(name + ' '));
+  heading.append(el('small', '(' + tasks.filter(task => !task.done).length + ')'));
+  list.append(heading);
+  renderFlat(list, tasks);
+}
+
 function render() {
   renderFilters();
   $('sort').textContent = 'מיון: ' + SORT_LABELS[sortMode];
   const list = $('list');
   list.replaceChildren();
   const tasks = visibleTasks();
-  const scheduled = tasks.filter(isDueScheduled);
-  const upcoming = tasks.filter(isFuture);
-  const active = tasks.filter(task => !isFuture(task) && !isDueScheduled(task));
+  const urgent = tasks.filter(isOpenUrgent);
+  const scheduled = tasks.filter(task => isDueScheduled(task) && !task.urgent);
+  const upcoming = tasks.filter(task => isFuture(task) && !task.done && !task.urgent);
+  const active = tasks.filter(task => !isPinnedAhead(task));
   if (!state.tasks.length) {
     const text = 'אין עדיין משימות. לחץ על "משימה חדשה" כדי להתחיל.';
     list.append(el('p', text, 'empty'));
@@ -243,22 +260,11 @@ function render() {
     list.append(el('p', 'אין משימות פתוחות.', 'empty'));
     return;
   }
-  if (scheduled.length) {
-    const heading = el('h2');
-    heading.append(document.createTextNode('מתוזמנות '));
-    heading.append(el('small', '(' + scheduled.length + ')'));
-    list.append(heading);
-    renderFlat(list, scheduled);
-  }
-  if (!active.length && !scheduled.length && !upcoming.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
+  if (urgent.length) renderNamedGroup(list, 'דחופות', urgent);
+  if (scheduled.length) renderNamedGroup(list, 'מתוזמנות', scheduled);
+  if (!active.length && !urgent.length && !scheduled.length && !upcoming.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
   else if (active.length) renderGroups(list, active);
-  if (upcoming.length) {
-    const heading = el('h2');
-    heading.append(document.createTextNode('מתוזמנות '));
-    heading.append(el('small', '(' + upcoming.length + ')'));
-    list.append(heading);
-    renderFlat(list, upcoming);
-  }
+  if (upcoming.length) renderNamedGroup(list, 'מתוזמנות', upcoming);
 }
 
 function pill(name, color, urgent) {
