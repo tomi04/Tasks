@@ -107,7 +107,7 @@ label input:not([type=checkbox]):not([type=color]),label select{display:block;wi
   <button type="button" id="view-tags" aria-pressed="false">תגיות</button>
 </div>
 <div class="sortbar">
-  <button type="button" id="sort">מיון: דחופות קודם</button>
+  <button type="button" id="sort">מיון: החדשה ביותר</button>
 </div>
 <div class="chips" id="active-filters" hidden></div>
 <main id="list"></main>
@@ -130,6 +130,7 @@ label input:not([type=checkbox]):not([type=color]),label select{display:block;wi
 <dialog id="sort-dlg">
   <h2>מיון</h2>
   <div class="menu-list">
+    <button type="button" data-sort="newest">החדשה ביותר</button>
     <button type="button" data-sort="urgent">דחופות קודם</button>
     <button type="button" data-sort="date">לפי תאריך</button>
     <button type="button" data-sort="name">לפי שם</button>
