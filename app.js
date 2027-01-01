@@ -67,7 +67,7 @@ function isOpenUrgent(task) {
 }
 
 function isPinnedAhead(task) {
-  return isOpenUrgent(task) || (isDueScheduled(task) && !task.urgent) || (isFuture(task) && !task.done && !task.urgent);
+  return isOpenUrgent(task) || isDueScheduled(task) || (isFuture(task) && !task.done && !task.urgent);
 }
 
 function formatDate(value) {
@@ -247,8 +247,8 @@ function render() {
   const list = $('list');
   list.replaceChildren();
   const tasks = visibleTasks();
-  const urgent = tasks.filter(isOpenUrgent);
-  const scheduled = tasks.filter(task => isDueScheduled(task) && !task.urgent);
+  const urgent = tasks.filter(task => isOpenUrgent(task) && !isDueScheduled(task));
+  const scheduled = tasks.filter(isDueScheduled);
   const upcoming = tasks.filter(task => isFuture(task) && !task.done && !task.urgent);
   const active = tasks.filter(task => !isPinnedAhead(task));
   if (!state.tasks.length) {
