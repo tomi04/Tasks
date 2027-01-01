@@ -260,6 +260,10 @@ function render() {
     list.append(el('p', 'אין משימות פתוחות.', 'empty'));
     return;
   }
+  if (view !== 'open') {
+    renderGroups(list, tasks);
+    return;
+  }
   if (urgent.length) renderNamedGroup(list, 'דחופות', urgent);
   if (scheduled.length) renderNamedGroup(list, 'מתוזמנות', scheduled);
   if (!active.length && !urgent.length && !scheduled.length && !upcoming.length) list.append(el('p', 'אין משימות פעילות.', 'empty'));
